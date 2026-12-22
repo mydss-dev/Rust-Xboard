@@ -44,6 +44,7 @@ export function normalizeNodeStatus(item: RawNodeStatus, index: number): NodeSta
     toNumber(item.packet_loss)
 
   const lastChecked =
+    toNumber(item.last_check_at) ??
     toNumber(item.last_checked) ??
     toNumber(item.lastCheckAt)
 

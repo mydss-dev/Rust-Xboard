@@ -36,8 +36,10 @@ export function orderPeriodFilter(period: string): string[] {
   return [storedPeriods[period], period]
 }
 export const orderPeriodLabel = (period: unknown) =>
-  orderPeriods.find(([key]) => key === period || storedPeriods[key] === period)?.[1] ??
-  String(period ?? '—')
+  period === 'topup'
+    ? '余额充值'
+    : (orderPeriods.find(([key]) => key === period || storedPeriods[key] === period)?.[1] ??
+      String(period ?? '—'))
 export function defaultOrderAmount(plan: RecordData | undefined, period: unknown): number | null {
   const key = storedPeriods[String(period)]
   const raw = plan && isRecord(plan.prices) && key ? plan.prices[key] : null

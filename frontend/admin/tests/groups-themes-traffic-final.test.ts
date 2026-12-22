@@ -66,9 +66,9 @@ it('still rejects changed names and stale group snapshots', async () => {
 })
 const list = {
   active: 'Demo',
-  themes: {
-    Demo: {
-      name: '示例',
+  themes: [
+    {
+      name: 'Demo',
       version: '1',
       is_system: false,
       can_delete: false,
@@ -77,7 +77,7 @@ const list = {
         { field_name: 'body', field_type: 'textarea' },
       ],
     },
-  },
+  ],
 }
 const row = parseThemeList(list).rows[0]
 const source = {

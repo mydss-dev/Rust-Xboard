@@ -1,11 +1,13 @@
+本开发分支基于 [EmmaForge Rust-Xboard](https://github.com/emmaforge/Rust-Xboard)，已替换为 [XB 用户端](frontend/user) 和 [Shadcn 管理端](frontend/admin)。两端构建统一使用 Node.js 24 和 npm。以下上游基准、功能介绍与截图仅供参考，分支验收见 [XB parity](https://github.com/mydss-dev/Rust-Xboard/actions/workflows/xb-parity.yml)。
+
 <div align="center">
 
 # ⚡ Rust-Xboard
 
 **下一代高性能代理面板与节点编排后端 — 使用 Rust + PostgreSQL + React 19 完整重写**
 
-[![CI](https://github.com/emmaforge/Rust-Xboard/actions/workflows/ci.yml/badge.svg)](https://github.com/emmaforge/Rust-Xboard/actions/workflows/ci.yml)
-[![Release](https://github.com/emmaforge/Rust-Xboard/actions/workflows/release.yml/badge.svg)](https://github.com/emmaforge/Rust-Xboard/actions/workflows/release.yml)
+[![CI](https://github.com/mydss-dev/Rust-Xboard/actions/workflows/xb-parity.yml/badge.svg)](https://github.com/mydss-dev/Rust-Xboard/actions/workflows/xb-parity.yml)
+[![Release](https://github.com/mydss-dev/Rust-Xboard/actions/workflows/release.yml/badge.svg)](https://github.com/mydss-dev/Rust-Xboard/actions/workflows/release.yml)
 [![Rust](https://img.shields.io/badge/Rust-Edition%202024-DEA584?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20%2F%2017%20%2F%2018-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![React](https://img.shields.io/badge/React-19%20%2B%20Tailwind%20v4-61DAFB?logo=react&logoColor=black)](https://react.dev/)
@@ -203,7 +205,7 @@ git apply /path/to/Rust-Xboard/docs/patches/xboard-node-v1.13-xray-v26.patch
 在普通 Linux 宿主机上从源码构建、由 systemd 托管（`Restart=always`），PostgreSQL 与 Redis 直接跑在宿主机上，反向代理（Caddy / Nginx）自选。完整步骤、目录布局、环境变量与升级/恢复流程见 **[docs/host-deployment.md](docs/host-deployment.md)**：
 
 ```bash
-git clone https://github.com/emmaforge/Rust-Xboard.git
+git clone -b feature/xb-parity https://github.com/mydss-dev/Rust-Xboard.git
 cd Rust-Xboard
 # 按 docs/host-deployment.md 准备 PostgreSQL / Redis 后：
 sudo bash deploy/host/install.sh
@@ -324,7 +326,7 @@ xboard-cli migrate-from-v2b --input bundle
 
 面板内置手动确认式自更新：后台检查 GitHub Releases 并展示新版本，**必须由管理员确认**才会下载、校验（SHA-256 + Ed25519 签名）、备份数据库、替换二进制、跑迁移并重启，健康检查不通过自动回滚，永不自动更新。
 
-- 在 `.env` 设置 `UPDATE_REPO=emmaforge/Rust-Xboard` 启用检查（未设置则报告「未配置」并拒绝更新，绝不默认指向上游仓库）。
+- 在 `.env` 设置 `UPDATE_REPO=mydss-dev/Rust-Xboard` 启用检查（未设置则报告「未配置」并拒绝更新，绝不默认指向上游仓库）。
 - 签名公钥已编译进源码；`UPDATE_SIGNING_PUBLIC_KEY` 仅作覆盖，显式填错会验证失败关闭。
 - 完整运维手册：[docs/self-update.md](docs/self-update.md)。
 

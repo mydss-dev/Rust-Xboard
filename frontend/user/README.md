@@ -1,10 +1,13 @@
 # Litchi user frontend
 
-React and TypeScript user frontend based on Nice-Derrick/DK_Theme (MIT). This repository now contains the editable source; previous static frontend files are retired.
+React and TypeScript portal from [Xboard 97321b6](https://github.com/mydss-dev/Xboard/tree/97321b66206bbee2a1366d1b84705cea182ce29f/frontend/user), based on Nice-Derrick/DK_Theme (MIT).
+
+## Rust host
+
+Use Node.js 24. From this directory run `npm ci --ignore-scripts`, `node --test scripts/*.test.mjs` and `npm run build`. The Rust API serves the generated `dist` at the site root. Production uses real data. Top-ups go through order creation and checkout. Telegram binding and removal use the configured bot.
 
 ## Cloudflare Pages
 
-- Repository: `mydss-dev/xboard-user`, production branch: `master`
 - Build command: `npm run build:cloudflare`
 - Output directory: `dist`
 - Node.js: specified in `.node-version`

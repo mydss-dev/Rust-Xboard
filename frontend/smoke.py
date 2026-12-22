@@ -44,15 +44,24 @@ def exercise(browser, admin):
                 "fixture/user/fetch", "fixture/order/fetch")}
         else:
             page.wait_for_url("**/dashboard")
-            page.goto("/plans")
-            page.get_by_text("Plan", exact=True).first.wait_for()
+            # The header also shows the subscribed plan. Wait for the catalogue itself.
+            with page.expect_response(lambda r: urlsplit(r.url).path == "/api/v1/user/plan/fetch") as plans:
+                page.goto("/plans")
+            assert plans.value.ok
+            page.get_by_role("heading", name="Plan", exact=True).first.wait_for()
             page.goto("/orders")
             page.get_by_text("xb-import", exact=True).first.wait_for()
+            page.goto("/recharge")
+            page.get_by_text("充值记录", exact=True).first.wait_for()
+            page.get_by_text("查看未完成订单", exact=True).first.wait_for()
             expected = {"/api/v1/" + endpoint for endpoint in (
                 "passport/auth/login", "user/info", "user/getSubscribe",
-                "user/plan/fetch", "user/order/fetch")}
+                "user/plan/fetch", "user/order/fetch", "user/order/getPaymentMethod")}
         assert not expected - seen, expected - seen
         assert not failures, failures
+    except Exception:
+        print("Failed page", urlsplit(page.url).path, flush=True)
+        raise
     finally:
         print("admin" if admin else "user", "API paths", sorted(seen), "errors", failures, flush=True)
         context.close()

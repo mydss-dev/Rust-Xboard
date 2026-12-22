@@ -133,7 +133,14 @@ function OrderContent({
   const summary: [string, string][] = [
     ['订单号', text(source.trade_no)],
     ['用户', isRecord(source.user) ? text(source.user.email) : text(source.user_id)],
-    ['套餐', isRecord(source.plan) ? text(source.plan.name) : text(source.plan_id)],
+    [
+      '套餐',
+      source.period === 'topup'
+        ? '余额充值'
+        : isRecord(source.plan)
+          ? text(source.plan.name)
+          : text(source.plan_id),
+    ],
     ['周期', orderPeriodLabel(source.period)],
     ['订单金额（元）', money(source.total_amount, 'cent')],
     ['余额支付（元）', money(source.balance_amount, 'cent')],

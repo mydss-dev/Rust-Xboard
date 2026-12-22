@@ -12779,6 +12779,7 @@
         "type": "object",
         "required": [
           "id",
+          "is_current",
           "name",
           "abilities",
           "ip",
@@ -12813,6 +12814,9 @@
           "ip": {
             "type": "string",
             "description": "Client IP the session was created from; `未知 IP` when not recorded\n(sessions created before the device/IP feature shipped)."
+          },
+          "is_current": {
+            "type": "boolean"
           },
           "last_used_at": {
             "type": "integer",

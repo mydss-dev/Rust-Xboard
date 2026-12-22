@@ -1,33 +1,88 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/auth-context'
-import { getAccountFeatures } from '@/lib/api/services/account-features'
-import { createRecharge, checkoutRecharge, getRecharge, getRechargeConfig, getRecharges } from '@/lib/api/services/recharge'
+import { createRecharge, getOrders, getPaymentMethods } from '@/lib/api/services/orders'
 import { formatCurrency, formatDateTime } from '@/lib/format'
 import { apiErrorMessage } from '@/lib/api/error-message'
-export function RechargePage(){
- const {user,refreshAccount}=useAuth(),cache=useQueryClient(),[params,setParams]=useSearchParams()
- const trade=params.get('trade_no')??'',features=useQuery({queryKey:['user-config'],queryFn:getAccountFeatures,staleTime:60000})
- const supported=(features.data?.rechargeVersion??0)>=1
- const config=useQuery({queryKey:['recharge-config'],queryFn:getRechargeConfig,enabled:supported})
- const [amount,setAmount]=useState(''),[method,setMethod]=useState(''),[key,setKey]=useState(()=>crypto.randomUUID()),[page,setPage]=useState(1)
- const history=useQuery({queryKey:['recharges',page],queryFn:()=>getRecharges(page),enabled:supported})
- const order=useQuery({queryKey:['recharge',trade],queryFn:()=>getRecharge(trade),enabled:supported&&!!trade,retry:false})
- const paid=order.data?.status==='paid'
- const refreshedPaid=useRef('')
- useEffect(()=>{if(paid&&refreshedPaid.current!==trade){refreshedPaid.current=trade;void refreshAccount();void cache.invalidateQueries({queryKey:['recharges']})}},[paid,trade,refreshAccount,cache])
- const create=useMutation({mutationFn:createRecharge,onSuccess:async result=>{setParams({trade_no:result.trade_no});setKey(crypto.randomUUID());await cache.invalidateQueries({queryKey:['recharges']})},onError:error=>toast.error(apiErrorMessage(error,'创建充值订单失败'))})
- const checkout=useMutation({mutationFn:checkoutRecharge,onSuccess:url=>window.location.assign(url),onError:error=>toast.error(apiErrorMessage(error,'获取支付链接失败'))})
- const enabled=features.data?.rechargeEnabled&&config.data?.enabled
- function submit(){const text=amount.trim();if(!/^\d+(\.\d{1,2})?$/.test(text)){toast.error('请输入正确的充值金额，最多两位小数');return}const cents=Math.round(Number(text)*100);if(!Number.isSafeInteger(cents)||!config.data||cents<config.data.min_amount||cents>config.data.max_amount){toast.error('充值金额超出允许范围');return}create.mutate({amount:cents,payment_id:Number(method||config.data.methods[0]?.id),request_key:key})}
- return <div className='ios-page recharge-page'><PageHeader title='余额充值'/><div className='space-y-5 px-4 lg:px-6'>{features.isPending?<p role='status'>正在确认充值服务…</p>:features.isError?<div className='ios-inline-error'>服务状态暂不可用<Button variant='ghost' onClick={()=>void features.refetch()}>重试</Button></div>:!supported?<div className='ios-group p-6 text-sm text-muted-foreground'>站点暂未开启余额充值。</div>:<div className='recharge-workspace'>
- <section className='min-w-0 space-y-5'><div className='ios-group p-5'><p className='text-sm text-muted-foreground'>账户余额</p><p className='mt-2 text-3xl font-semibold tabular-nums'>{formatCurrency(user?.balance)}</p></div>
- {trade?<div className='ios-group space-y-4 p-5'>{order.isPending?<p role='status'>正在加载订单…</p>:order.isError?<div role='alert'>订单暂不可用<Button variant='ghost' onClick={()=>void order.refetch()}>重试</Button></div>:order.data&&<><div className='flex items-center justify-between gap-3'><h2 className='font-semibold'>充值订单</h2><span className='text-sm text-muted-foreground'>{paid?'已到账':order.data.expires_at*1000<Date.now()?'支付已超时':'待支付'}</span></div><div className='recharge-pay-total'><p>应付金额</p><strong>{formatCurrency(order.data.pay_amount)}</strong></div><dl className='recharge-amounts'>{[['充值到账',order.data.amount],['手续费',order.data.handling_amount]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{formatCurrency(Number(value))}</dd></div>)}</dl><p className='break-all text-xs text-muted-foreground'>{trade}</p>{!paid&&enabled&&order.data.expires_at*1000>Date.now()&&<Button className='w-full' disabled={checkout.isPending} onClick={()=>checkout.mutate(trade)}>{checkout.isPending?'正在跳转…':'前往支付'}</Button>}<Button variant='outline' className='w-full' disabled={order.isFetching} onClick={()=>void order.refetch()}>刷新到账状态</Button><Button variant='ghost' className='w-full' onClick={()=>setParams({})}>新建充值</Button><p className='text-xs leading-6 text-muted-foreground'>到账状态以支付渠道回调为准。支付后可在这里刷新确认。</p></>}</div>:<div className='ios-group space-y-4 p-5'><h2 className='font-semibold'>充值金额</h2>{config.isError?<div role='alert'>支付配置加载失败<Button variant='ghost' onClick={()=>void config.refetch()}>重试</Button></div>:config.isPending?<p role='status'>正在加载支付方式…</p>:!enabled?<p className='text-sm text-muted-foreground'>站点暂未开启余额充值。</p>:!config.data?.methods.length?<p className='text-sm text-muted-foreground'>暂无可用支付方式。</p>:<><label className='block text-sm' htmlFor='recharge-amount'>金额（元）</label><Input id='recharge-amount' inputMode='decimal' value={amount} disabled={create.isPending} onChange={e=>{setAmount(e.target.value);setKey(crypto.randomUUID())}} placeholder={formatCurrency(config.data.min_amount)+' 起'}/><p className='text-xs text-muted-foreground'>单次 {formatCurrency(config.data.min_amount)} — {formatCurrency(config.data.max_amount)}</p><label className='block text-sm' htmlFor='recharge-method'>支付方式</label><select id='recharge-method' className='recharge-method' value={method||String(config.data.methods[0]?.id)} disabled={create.isPending} onChange={e=>{setMethod(e.target.value);setKey(crypto.randomUUID())}}>{config.data.methods.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select><p className='text-xs leading-6 text-muted-foreground'>充值金额计入账户余额，手续费在订单中单独显示。</p><Button className='w-full' disabled={create.isPending||!amount} onClick={submit}>{create.isPending?'创建中…':'创建充值订单'}</Button></>}</div>}</section>
- <section className='min-w-0 space-y-3'><h2 className='ios-section-label'>充值记录</h2><div className='ios-group'>{history.isPending?<p className='p-5 text-sm' role='status'>正在加载记录…</p>:history.isError?<div className='p-5 text-sm' role='alert'>记录加载失败<Button variant='ghost' onClick={()=>void history.refetch()}>重试</Button></div>:!history.data?.data.length?<div className='invite-record-empty'><p>暂无充值记录</p><span>充值订单将在这里保留</span></div>:history.data.data.map(item=><button key={item.trade_no} className='recharge-record' onClick={()=>setParams({trade_no:item.trade_no})}><span><strong>{formatCurrency(item.amount)}</strong><small>{formatDateTime(item.created_at)}</small></span><span>{item.status==='paid'?'已到账':item.expires_at*1000<Date.now()?'支付已超时':'待支付'}</span></button>)}</div>{history.data&&history.data.last_page>1&&<div className='flex justify-between'><Button variant='outline' disabled={page<=1} onClick={()=>setPage(p=>p-1)}>上一页</Button><Button variant='outline' disabled={page>=history.data.last_page} onClick={()=>setPage(p=>p+1)}>下一页</Button></div>}</section>
- </div>}</div></div>
+
+const orderUrl = (trade: string) => '/orders?trade_no=' + encodeURIComponent(trade)
+const labels = ['待支付', '处理中', '已取消', '已到账', '已折抵']
+
+export function RechargePage() {
+  const { user } = useAuth()
+  const cache = useQueryClient()
+  const navigate = useNavigate()
+  const [amount, setAmount] = useState('')
+  const [page, setPage] = useState(1)
+  const orders = useQuery({ queryKey: ['orders'], queryFn: getOrders })
+  const methods = useQuery({ queryKey: ['order-payment-methods'], queryFn: getPaymentMethods })
+  const history = (orders.data ?? []).filter(order => order.period === 'topup')
+  const pending = orders.data?.find(order => order.status === 0 || order.status === 1)
+  const create = useMutation({
+    mutationFn: createRecharge,
+    onSuccess: trade => navigate(orderUrl(trade)),
+    onError: error => toast.error(apiErrorMessage(error, '充值结果未确认，请先核对订单')),
+    onSettled: () => cache.invalidateQueries({ queryKey: ['orders'] }),
+  })
+  function submit() {
+    const value = amount.trim()
+    if (!/^\d+(\.\d{1,2})?$/.test(value)) {
+      toast.error('请输入正确的充值金额，最多两位小数')
+      return
+    }
+    create.mutate(Math.round(Number(value) * 100))
+  }
+
+  return <div className='ios-page recharge-page'>
+    <PageHeader title='余额充值'/>
+    <div className='space-y-5 px-4 lg:px-6'>
+      <div className='recharge-workspace'>
+        <section className='min-w-0 space-y-5'>
+          <div className='ios-group p-5'>
+            <p className='text-sm text-muted-foreground'>账户余额</p>
+            <p className='mt-2 text-3xl font-semibold tabular-nums'>{formatCurrency(user?.balance)}</p>
+          </div>
+          <div className='ios-group space-y-4 p-5'>
+            <h2 className='font-semibold'>充值金额</h2>
+            {orders.isError || methods.isError ?
+              <div role='alert'>订单或支付方式加载失败
+                <Button variant='ghost' onClick={() => { void orders.refetch(); void methods.refetch() }}>重试</Button>
+              </div> : orders.isPending || methods.isPending ?
+              <p role='status'>正在加载…</p> : pending ?
+              <Button asChild className='w-full'><Link to={orderUrl(pending.trade_no)}>查看未完成订单</Link></Button> :
+              !methods.data?.length ? <p>暂无可用支付方式。</p> : <>
+                <label className='block text-sm' htmlFor='recharge-amount'>金额（元）</label>
+                <Input id='recharge-amount' inputMode='decimal' value={amount} disabled={create.isPending}
+                  onChange={event => setAmount(event.target.value)} placeholder='1 元起'/>
+                <p className='text-xs text-muted-foreground'>单次 1 至 10,000 元，在订单中选择支付方式。</p>
+                <Button className='w-full' disabled={create.isPending || !amount || orders.isFetching}
+                  onClick={submit}>{create.isPending ? '创建中…' : '创建充值订单'}</Button>
+              </>}
+          </div>
+        </section>
+        <section className='min-w-0 space-y-3'>
+          <h2 className='ios-section-label'>充值记录</h2>
+          <div className='ios-group'>
+            {orders.isPending ? <p role='status' className='p-5'>正在加载…</p> :
+              orders.isError ? <p role='alert' className='p-5'>记录加载失败</p> :
+              !history.length ? <div className='invite-record-empty'><p>暂无充值记录</p></div> :
+              history.slice((page - 1) * 10, page * 10).map(order =>
+                <Link key={order.trade_no} className='recharge-record' to={orderUrl(order.trade_no)}>
+                  <span><strong>{formatCurrency(order.total_amount)}</strong><small>{formatDateTime(order.created_at)}</small></span>
+                  <span>{labels[order.status] ?? '未知状态'}</span>
+                </Link>)}
+          </div>
+          {history.length > 10 && <div className='flex justify-between'>
+            <Button variant='outline' disabled={page <= 1} onClick={() => setPage(page - 1)}>上一页</Button>
+            <Button variant='outline' disabled={page * 10 >= history.length} onClick={() => setPage(page + 1)}>下一页</Button>
+          </div>}
+        </section>
+      </div>
+    </div>
+  </div>
 }

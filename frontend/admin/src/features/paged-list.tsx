@@ -313,6 +313,7 @@ export function PagedList({ resource }: { resource: 'user' | 'order' }) {
                   ['2', '续费'],
                   ['3', '升级'],
                   ['4', '流量重置'],
+                  ['5', '余额充值'],
                 ]}
               />
               {(status !== 'all' || orderType !== 'all') && (
@@ -538,7 +539,7 @@ export function PagedList({ resource }: { resource: 'user' | 'order' }) {
                       <TableCell className="font-mono text-xs">{text(row.trade_no)}</TableCell>
                       <TableCell>{isRecord(row.plan) ? text(row.plan.name) : '—'}</TableCell>
                       <TableCell>
-                        {['—', '新购', '续费', '升级', '流量重置'][Number(row.type)] ??
+                        {['—', '新购', '续费', '升级', '流量重置', '余额充值'][Number(row.type)] ??
                           text(row.type)}
                       </TableCell>
                       <TableCell>{orderPeriodLabel(row.period)}</TableCell>

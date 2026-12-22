@@ -9,28 +9,32 @@ export type CancelOrderPayload = {
 
 export type CheckoutOrderPayload = {
   trade_no: string;
-  method: number;
+  method?: number;
 };
 
-export type CheckoutOrderResponse = string | {
-  type?: number;
-  data?: string;
-  url?: string;
+type CheckoutOrderResponse = { type: number; data: unknown }
+
+export function orderName(order: Order | OrderDetail) {
+  return order.period === 'topup' ? '余额充值' : order.plan?.name || '套餐已下架'
+}
+
+export function parseCheckout({ type, data }: CheckoutOrderResponse) {
+  if (type === -1 && data === true) return { kind: 'paid' } as const
+  if (typeof data === 'string' && data.trim()) {
+    if (type === 0) return { kind: 'qr', value: data } as const
+    if (type === 1) {
+      const url = new URL(data)
+      if (url.protocol === 'https:' && !url.username && !url.password)
+        return { kind: 'redirect', url: url.href } as const
+    }
+  }
+  throw new Error('支付结果异常，请先刷新订单核对状态')
 }
 
 export type CreateOrderPayload = {
   period: string;
   plan_id: number;
   coupon_code?: string;
-}
-
-function normalizeCheckoutUrl(payload: CheckoutOrderResponse) {
-  if (typeof payload === 'string') return payload
-  if (payload && typeof payload === 'object') {
-    if (typeof payload.data === 'string') return payload.data
-    if (typeof payload.url === 'string') return payload.url
-  }
-  return ''
 }
 
 export async function getOrders() {
@@ -65,10 +69,20 @@ export async function cancelOrder(payload: CancelOrderPayload) {
 
 export async function checkoutOrder(payload: CheckoutOrderPayload) {
   if (appConfig.enableMock) {
-    return 'https://example.com/mock-checkout';
+    throw new Error('演示环境不发起支付')
   }
-  const response = await apiClient.post<ApiEnvelope<CheckoutOrderResponse>>('/api/v1/user/order/checkout', payload);
-  return normalizeCheckoutUrl(response.data.data);
+  const response = await apiClient.post<CheckoutOrderResponse>('/api/v1/user/order/checkout', payload)
+  return parseCheckout(response.data)
+}
+
+export async function createRecharge(amount_cents: number) {
+  if (appConfig.enableMock) throw new Error('演示环境不发起充值')
+  if (!Number.isSafeInteger(amount_cents) || amount_cents < 100 || amount_cents > 1_000_000)
+    throw new Error('单次充值金额为 1 至 10,000 元')
+  const response = await apiClient.post<ApiEnvelope<string>>('/api/v1/user/order/topup', { amount_cents })
+  const trade = response.data.data
+  if (typeof trade !== 'string' || !trade) throw new Error('请先在订单中心核对充值订单')
+  return trade
 }
 
 export async function createOrder(payload: CreateOrderPayload) {

@@ -70,7 +70,7 @@ export type Order = {
   status: number;
   period: string;
   created_at: number;
-  plan: OrderPlan;
+  plan?: OrderPlan | null;
 };
 
 export type OrderDetail = {
@@ -78,7 +78,7 @@ export type OrderDetail = {
   status: number;
   period: string;
   created_at: number;
-  plan: OrderPlan;
+  plan?: OrderPlan | null;
   total_amount: number;
   balance_amount: number;
   discount_amount: number;
@@ -88,7 +88,7 @@ export type OrderDetail = {
 export type PaymentMethod = {
   id: number;
   name: string;
-  icon: string;
+  icon: string | null;
 };
 
 export type KnowledgeArticle = {

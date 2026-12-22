@@ -20,12 +20,14 @@ import {
   checkoutOrder,
   getOrderDetail,
   getOrders,
+  orderName,
   getPaymentMethods,
 } from '@/lib/api/services/orders'
 import { formatCurrency, formatDateTime } from '@/lib/format'
 import type { Order, OrderDetail, PaymentMethod } from '@/lib/api/types'
 
 const periodLabelMap: Record<string, string> = {
+  topup: '充值',
   month_price: '月付',
   quarter_price: '季付',
   half_year_price: '半年付',
@@ -55,7 +57,7 @@ function getStatusMeta(status: number) {
 
 function getPlanPeriodPrice(detail: OrderDetail) {
   const plan = detail.plan as unknown as Record<string, number | null | undefined>
-  return plan[detail.period] ?? detail.total_amount
+  return plan?.[detail.period] ?? detail.total_amount
 }
 
 function sortOrders(orders: Order[]) {
@@ -108,7 +110,7 @@ function PaymentMethodIcon({ method }: { method: PaymentMethod }) {
 
   return (
     <div className='flex h-10 w-11 shrink-0 items-center justify-center overflow-hidden'>
-      {!broken ? (
+      {method.icon && !broken ? (
         <img
           src={method.icon}
           alt={method.name}
@@ -141,6 +143,7 @@ export function OrdersPage() {
   const [listTradeNo, setSelectedTradeNo] = useState<string | null>(null)
   const selectedTradeNo = highlightedTradeNo ?? listTradeNo
   const [orderFilter, setOrderFilter] = usePageState<OrderFilter>('filter','all')
+  const [qr, setQr] = useState<{ trade: string; image: string } | null>(null)
   const [paymentDialogOpen, setPaymentDialogOpen] = useState(false)
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false)
   const [selectedPaymentMethodId, setSelectedPaymentMethodId] = useState<number | null>(null)
@@ -217,16 +220,23 @@ export function OrdersPage() {
 
   const checkoutOrderMutation = useMutation({
     mutationFn: checkoutOrder,
-    onSuccess: (checkoutUrl, variables) => {
+    onSuccess: async (result, variables) => {
       setPaymentDialogOpen(false)
       void queryClient.invalidateQueries({ queryKey: ['orders'] })
       void queryClient.invalidateQueries({ queryKey: ['order-detail', variables.trade_no] })
-      if (checkoutUrl) {
-        toast.success('正在跳转支付')
-        window.location.assign(checkoutUrl)
-        return
+      if (result.kind === 'paid') {
+        toast.success('订单已完成')
+        await queryClient.invalidateQueries({ queryKey: ['account'] })
+      } else if (result.kind === 'redirect') {
+        window.location.assign(result.url)
+      } else {
+        try {
+          const image = await (await import('qrcode')).toDataURL(result.value, { width: 360 })
+          setQr({ trade: variables.trade_no, image })
+        } catch {
+          toast.error('无法显示付款码，请先核对订单状态')
+        }
       }
-      toast.error('支付接口未返回跳转链接，请稍后重试')
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, '发起支付失败，请稍后重试'))
@@ -235,6 +245,15 @@ export function OrdersPage() {
 
   const pendingCount = orders.filter((item) => item.status === 0).length
   const detail = detailQuery.data
+  const detailStatus = detail?.status
+  useEffect(() => {
+    if (detailStatus == null || detailStatus === 0) return
+    setQr(null)
+    if (detailStatus === 3) {
+      void queryClient.invalidateQueries({ queryKey: ['account'] })
+      void queryClient.invalidateQueries({ queryKey: ['orders'] })
+    }
+  }, [detail?.trade_no, detailStatus, queryClient])
 
   function handleCancelOrder() {
     if (!selectedTradeNo) {
@@ -247,6 +266,11 @@ export function OrdersPage() {
   function handleCheckoutOrder() {
     if (!selectedTradeNo) {
       toast.error('请先选择订单')
+      return
+    }
+    if (!detail || detail.trade_no !== selectedTradeNo || detail.status !== 0) return
+    if (detail.total_amount === 0) {
+      checkoutOrderMutation.mutate({ trade_no: selectedTradeNo })
       return
     }
     if (!selectedPaymentMethodId) {
@@ -328,7 +352,7 @@ export function OrdersPage() {
                           <div className='break-all font-semibold text-foreground dark:text-foreground'>{order.trade_no}</div>
                           <Badge variant={status.variant}>{status.label}</Badge>
                         </div>
-                        <div className='break-words text-sm text-foreground dark:text-foreground'>{order.plan.name} · {getPeriodLabel(order.period)}</div>
+                        <div className='break-words text-sm text-foreground dark:text-foreground'>{orderName(order)} · {getPeriodLabel(order.period)}</div>
                         <div className='text-sm text-muted-foreground dark:text-muted-foreground'>创建时间：{formatDateTime(order.created_at)}</div>
                       </div>
                       <div className='text-lg font-semibold text-foreground dark:text-foreground'>{formatCurrency(order.total_amount)}</div>
@@ -372,7 +396,7 @@ export function OrdersPage() {
                         </span>
                       ) : null}
                     </div>
-                    <div className='mt-3 break-words text-xl font-semibold text-foreground dark:text-foreground'>{detail.plan.name}</div>
+                    <div className='mt-3 break-words text-xl font-semibold text-foreground dark:text-foreground'>{orderName(detail)}</div>
                     <div className='mt-2 break-all text-sm text-muted-foreground dark:text-muted-foreground'>订单号：{detail.trade_no}</div>
                     <div className='mt-2 text-sm text-muted-foreground dark:text-muted-foreground'>创建时间：{formatDateTime(detail.created_at)}</div>
                     {(detail.status === 0 || detail.status === 1) ? (
@@ -385,11 +409,11 @@ export function OrdersPage() {
                   <div className='grid gap-3 sm:grid-cols-2'>
                     <div className='rounded-3xl border border-border bg-background/85 p-5 dark:border-border/70 dark:bg-card'>
                       <div className='text-sm text-muted-foreground dark:text-muted-foreground'>商品流量</div>
-                      <div className='mt-2 text-lg font-semibold text-foreground dark:text-foreground'>{detail.plan.transfer_enable} GB</div>
+                      <div className='mt-2 text-lg font-semibold text-foreground dark:text-foreground'>{detail.plan ? detail.plan.transfer_enable + ' GB' : '—'}</div>
                     </div>
                     <div className='rounded-3xl border border-border bg-background/85 p-5 dark:border-border/70 dark:bg-card'>
                       <div className='text-sm text-muted-foreground dark:text-muted-foreground'>订单状态说明</div>
-                      <div className='mt-2 text-sm text-foreground dark:text-foreground'>{getStatusMeta(detail.status).summary}</div>
+                      <div className='mt-2 text-sm text-foreground dark:text-foreground'>{detail.period === 'topup' && detail.status === 3 ? '余额已到账' : getStatusMeta(detail.status).summary}</div>
                     </div>
                   </div>
 
@@ -406,7 +430,7 @@ export function OrdersPage() {
                   <div className='flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap'>
                     {detail.status === 0 ? (
                       <>
-                        <Button className='w-full sm:w-auto' onClick={() => setPaymentDialogOpen(true)} disabled={checkoutOrderMutation.isPending}>继续支付</Button>
+                        <Button className='w-full sm:w-auto' onClick={() => detail.total_amount === 0 ? handleCheckoutOrder() : setPaymentDialogOpen(true)} disabled={checkoutOrderMutation.isPending}>继续支付</Button>
                         <Button variant='outline' className='w-full bg-card sm:w-auto dark:bg-transparent' onClick={() => setCancelDialogOpen(true)} disabled={cancelOrderMutation.isPending}>取消订单</Button>
                       </>
                     ) : null}
@@ -460,6 +484,16 @@ export function OrdersPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={!!qr && qr.trade === selectedTradeNo && detail?.status === 0} onOpenChange={open => { if (!open) setQr(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>扫码支付</DialogTitle>
+            <DialogDescription>订单号 {qr?.trade}</DialogDescription>
+          </DialogHeader>
+          {qr && <img className='mx-auto' src={qr.image} alt='付款二维码' />}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
         <DialogContent className='border-border bg-card shadow-2xl shadow-slate-200/70 dark:border-border dark:bg-card dark:shadow-black/30'>
           <DialogHeader>
@@ -468,7 +502,7 @@ export function OrdersPage() {
           </DialogHeader>
           <div className='space-y-4'>
             <div className='break-all rounded-2xl border border-border bg-background/90 p-4 text-sm text-muted-foreground dark:border-border/70 dark:bg-card dark:text-muted-foreground'>
-              当前订单：{detail ? `${detail.trade_no} · ${detail.plan.name}` : '--'}
+              当前订单：{detail ? `${detail.trade_no} · ${orderName(detail)}` : '--'}
             </div>
             <div className='flex flex-col gap-3 sm:flex-row'>
               <Button className='w-full sm:w-auto' variant='destructive' onClick={handleCancelOrder} disabled={cancelOrderMutation.isPending}>{cancelOrderMutation.isPending ? '取消中...' : '确认取消'}</Button>

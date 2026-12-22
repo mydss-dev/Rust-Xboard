@@ -14,21 +14,16 @@ import {
   saveTheme,
   switchTheme,
   removeTheme,
-  uploadTheme,
   assertThemeRemovable,
   type ThemeRow,
   type ThemeSummary,
-  type ThemePackage,
 } from '@/domain/theme'
-import { inspectThemePackage } from '@/domain/theme-package'
 import { dynamicDraft } from '@/domain/dynamic'
 import { canonical } from '@/domain/records'
 import { useOperation } from '@/hooks/use-operation'
 import { PageTitle, Refresh, Loading, ErrorBox, Empty, SearchBox } from '@/components/common'
 import { EditorDialog, OperationFeedback } from '@/components/editor-dialog'
 import { DynamicFields } from '@/components/dynamic-fields'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -136,87 +131,11 @@ function ThemeEditor({
     </EditorDialog>
   )
 }
-function ThemeUpload({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
-  const { api } = useSession(),
-    [file, setFile] = useState<File | null>(null),
-    [pack, setPack] = useState<ThemePackage | null>(null),
-    [checking, setChecking] = useState(false),
-    [error, setError] = useState<unknown>(null),
-    operation = useOperation()
-  return (
-    <EditorDialog
-      title="上传主题"
-      description=""
-      dirty={!!file}
-      busy={checking || operation.busy}
-      blocked={!pack || !file || operation.reviewRequired}
-      onClose={onClose}
-      saveLabel="上传主题"
-      onSave={async () => {
-        if (file && pack)
-          operation.run(
-            () => uploadTheme(api, file, pack),
-            () => {
-              setFile(null)
-              setPack(null)
-              onSaved()
-              onClose()
-              toast.success('已上传主题')
-            },
-          )
-      }}
-    >
-      <label htmlFor="theme-package" className="mb-2 block text-sm font-medium">
-        ZIP 主题包
-      </label>
-      <Input
-        id="theme-package"
-        type="file"
-        accept=".zip,application/zip"
-        disabled={operation.reviewRequired || operation.busy || checking}
-        onChange={async (e) => {
-          const f = e.target.files?.[0] ?? null
-          setFile(f)
-          setPack(null)
-          setError(null)
-          if (!f) return
-          setChecking(true)
-          try {
-            setPack(await inspectThemePackage(f))
-          } catch (e) {
-            setError(e)
-          } finally {
-            setChecking(false)
-          }
-        }}
-      />
-      <p className="my-4 text-sm text-muted-foreground">
-        支持 ZIP，最大 10MiB。同名主题需上传更高版本，升级保留已有配置。
-      </p>
-      {checking && <Loading />}
-      {error !== null && <ErrorBox error={error} />}{' '}
-      {pack && (
-        <dl className="detail-grid">
-          <div>
-            <dt>主题目录</dt>
-            <dd>{pack.name}</dd>
-          </div>
-          <div>
-            <dt>版本</dt>
-            <dd>{pack.version}</dd>
-          </div>
-        </dl>
-      )}
-      <OperationFeedback operation={operation} />
-    </EditorDialog>
-  )
-}
 export function Themes() {
   const { api } = useSession(),
     cache = useQueryClient(),
     [search, setSearch] = useState(''),
     [editing, setEditing] = useState<ThemeSummary | null>(null),
-    [upload, setUpload] = useState(false),
     operation = useOperation(),
     q = useQuery({
       queryKey: ['themes'],
@@ -243,9 +162,6 @@ export function Themes() {
                 if (!r.error) operation.reset()
               }}
             />
-            <Button disabled={blocked} onClick={() => setUpload(true)}>
-              上传主题
-            </Button>
           </>
         }
       />
@@ -356,7 +272,6 @@ export function Themes() {
           onSaved={refresh}
         />
       )}{' '}
-      {upload && <ThemeUpload onClose={() => setUpload(false)} onSaved={refresh} />}
     </>
   )
 }

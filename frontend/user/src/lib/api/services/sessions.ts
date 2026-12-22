@@ -1,14 +1,13 @@
 import { apiClient } from '@/lib/api/client'
 import { appConfig } from '@/lib/config'
-import { tokenStorage } from '@/lib/storage'
 import { normalizeSessions } from '@/lib/api/normalizers/sessions'
 export async function getAccountSessions() {
   if (appConfig.enableMock) return normalizeSessions([
-    { id: 1, name: 'Chrome · Windows', created_at: '2026-11-25T08:00:00Z', last_used_at: '2026-11-30T02:00:00Z' },
-    { id: 2, name: 'Safari · iPhone', created_at: '2026-11-24T08:00:00Z', last_used_at: '2026-11-29T09:00:00Z' },
-  ], '1|demo')
+    { id: 1, device: 'Chrome · Windows', is_current: true, created_at: 1795564800 },
+    { id: 2, device: 'Safari · iPhone', is_current: false, created_at: 1795651200 },
+  ])
   const response = await apiClient.get('/api/v1/user/getActiveSession')
-  return normalizeSessions(response.data.data, tokenStorage.get())
+  return normalizeSessions(response.data.data)
 }
 export async function removeAccountSession(id: string) {
   if (appConfig.enableMock) return true

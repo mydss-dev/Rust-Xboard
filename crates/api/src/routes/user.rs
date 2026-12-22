@@ -272,10 +272,13 @@ pub async fn user_get_active_session(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
 ) -> ApiResult<Json<ApiEnvelope<Vec<ActiveSessionDto>>>> {
-    let sessions = state
+    let mut sessions = state
         .user_center_service()?
         .get_active_sessions(user.id)
         .await?;
+    for session in &mut sessions {
+        session.is_current = user.session_id == Some(session.id);
+    }
     Ok(ApiEnvelope::success(sessions))
 }
 

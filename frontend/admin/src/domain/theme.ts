@@ -20,45 +20,48 @@ export interface ThemeRow {
 }
 export function parseThemeList(value: unknown) {
   if (!isRecord(value) || typeof value.active !== 'string') throw Error('主题列表响应格式不匹配')
-  const themes = configObject(value.themes),
-    rows: ThemeRow[] = Object.entries(themes).map(([id, raw]) => {
-      themeId(id)
+  if (!Array.isArray(value.themes)) throw Error('主题列表格式不匹配')
+  const ids = new Set<string>()
+  const rows: ThemeRow[] = value.themes.map((raw) => {
+    const id = themeId(isRecord(raw) ? raw.name : undefined)
+    if (ids.has(id)) throw Error('主题名称重复')
+    ids.add(id)
+    if (
+      !isRecord(raw) ||
+      !Array.isArray(raw.configs) ||
+      typeof raw.is_system !== 'boolean' ||
+      typeof raw.can_delete !== 'boolean'
+    )
+      throw Error('主题定义格式不匹配')
+    const schema: RecordData = {}
+    for (const f of raw.configs) {
       if (
-        !isRecord(raw) ||
-        !Array.isArray(raw.configs) ||
-        typeof raw.is_system !== 'boolean' ||
-        typeof raw.can_delete !== 'boolean'
+        !isRecord(f) ||
+        typeof f.field_name !== 'string' ||
+        !f.field_name ||
+        Object.hasOwn(schema, f.field_name)
       )
-        throw Error('主题定义格式不匹配')
-      const schema: RecordData = {}
-      for (const f of raw.configs) {
-        if (
-          !isRecord(f) ||
-          typeof f.field_name !== 'string' ||
-          !f.field_name ||
-          Object.hasOwn(schema, f.field_name)
-        )
-          throw Error('主题配置字段无效或重复')
-        schema[f.field_name] = {
-          type: f.field_type ?? 'input',
-          label: f.label ?? f.field_name,
-          description: f.placeholder ?? f.description,
-          options: f.select_options ?? f.options,
-          value: f.default_value ?? '',
-          default_value: f.default_value ?? '',
-          required: f.required === true,
-        }
+        throw Error('主题配置字段无效或重复')
+      schema[f.field_name] = {
+        type: f.field_type ?? 'input',
+        label: f.label ?? f.field_name,
+        description: f.placeholder ?? f.description,
+        options: f.select_options ?? f.options,
+        value: f.default_value ?? '',
+        default_value: f.default_value ?? '',
+        required: f.required === true,
       }
-      return {
-        id,
-        name: typeof raw.name === 'string' ? raw.name : id,
-        description: typeof raw.description === 'string' ? raw.description : '',
-        version: typeof raw.version === 'string' ? raw.version : '—',
-        isSystem: raw.is_system,
-        canDelete: raw.can_delete,
-        schema,
-      }
-    })
+    }
+    return {
+      id,
+      name: typeof raw.name === 'string' ? raw.name : id,
+      description: typeof raw.description === 'string' ? raw.description : '',
+      version: typeof raw.version === 'string' ? raw.version : '—',
+      isSystem: raw.is_system,
+      canDelete: raw.can_delete,
+      schema,
+    }
+  })
   return { active: value.active, rows }
 }
 export async function themeList(api: XboardApi, signal?: AbortSignal) {
@@ -171,7 +174,7 @@ export async function switchTheme(api: XboardApi, row: ThemeRow, active: string)
   if (!isRecord(cfg) || !isRecord(cfg.frontend) || cfg.frontend.frontend_theme !== active)
     throw Error('主题与系统配置状态不一致，请先核对')
   return verifiedMutation({
-    write: () => api.admin('config/save', { frontend_theme: row.id }),
+    write: () => api.admin('theme/switchTheme', { name: row.id }),
     read: async () => ({ list: await themeList(api), config: await api.admin('config/fetch') }),
     verify: (result) => {
       if (
@@ -195,55 +198,4 @@ export async function switchTheme(api: XboardApi, row: ThemeRow, active: string)
       if (canonical(before) !== canonical(after)) throw new ReadbackError(['其他系统配置'])
     },
   })
-}
-export interface ThemePackage {
-  name: string
-  version: string
-  entryCount: number
-  expandedBytes: number
-  schema: RecordData
-}
-export async function uploadTheme(api: XboardApi, file: File, pack: ThemePackage) {
-  const before = await themeList(api)
-  const existing = before.rows.find((r) => r.id.toLowerCase() === pack.name.toLowerCase())
-  if (['xboard', 'v2board'].includes(pack.name.toLowerCase()) || existing?.isSystem)
-    throw Error('不能覆盖系统主题')
-  if (existing && existing.id !== pack.name) throw Error('主题目录名大小写与已有主题不一致')
-  const previous = existing ? await themeConfig(api, existing.id) : null
-  const data = new FormData()
-  data.append('file', file)
-  const result = await verifiedMutation({
-    write: () => api.admin('theme/upload', data),
-    read: async () => ({
-      list: await themeList(api),
-      config: existing ? await themeConfig(api, pack.name) : null,
-    }),
-    verify: ({ list: saved, config }) => {
-      const added = saved.rows.find((r) => r.id === pack.name)
-      if (
-        !added ||
-        added.version !== pack.version ||
-        added.isSystem ||
-        schemaSignature(added.schema) !== schemaSignature(pack.schema) ||
-        saved.active !== before.active
-      )
-        throw new ReadbackError(['上传主题/当前主题'])
-      for (const r of before.rows) {
-        if (r.id === pack.name) continue
-        const found = saved.rows.find((a) => a.id === r.id)
-        if (!found || !sameTheme(r, found)) throw new ReadbackError(['已有主题'])
-      }
-      if (previous) {
-        const defaults = Object.fromEntries(
-          Object.entries(pack.schema).map(([key, meta]) => [
-            key,
-            (meta as RecordData).default_value,
-          ]),
-        )
-        if (canonical({ ...defaults, ...previous }) !== canonical(config))
-          throw new ReadbackError(['升级后的主题配置'])
-      }
-    },
-  })
-  return result.list
 }

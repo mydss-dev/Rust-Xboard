@@ -1,5 +1,3 @@
-import { useQuery } from '@tanstack/react-query'
-import { getAccountFeatures } from '@/lib/api/services/account-features'
 import { Navigate } from 'react-router-dom'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { AccountSecurityPanel } from '@/pages/account-security-page'
@@ -18,7 +16,6 @@ import { useAuth } from '@/features/auth/auth-context'
 import { formatCurrency } from '@/lib/format'
 export function SettingsPage(){
  const {user,logout,accountError,refreshAccount}=useAuth()
- const features=useQuery({queryKey:['user-config'],queryFn:getAccountFeatures,staleTime:60000})
  const mobile=useIsMobile()
  const {theme,setTheme}=useTheme()
  const [appearanceOpen,setAppearanceOpen]=useState(false)
@@ -38,7 +35,7 @@ export function SettingsPage(){
    <IosGroup><IosRow icon={<UserRound/>} label={user?.email||'账户'} detail={'账户余额 '+formatCurrency(user?.balance)}/></IosGroup>
    <div className='account-settings-layout'>
     <section id='account-notifications'><h2 className='ios-section-label'>账户服务</h2><IosGroup className='account-service-group'>
-     {features.data?.rechargeEnabled&&features.data.rechargeVersion>=1&&<IosRow icon={<Wallet/>} label='余额充值' to='/recharge'/>}
+     <IosRow icon={<Wallet/>} label='余额充值' to='/recharge'/>
 
      <details className='account-setting-disclosure account-group-disclosure' open={notificationsOpen} onToggle={event=>setNotificationsOpen(event.currentTarget.open)}><summary><span className='ios-row-icon ios-tone-green'><Mail/></span><span className='account-disclosure-label'>邮件通知</span><span className='account-disclosure-tail'>{!user?'暂不可用':enabledReminders===2?'全部开启':enabledReminders===0?'已关闭':'部分开启'}<ChevronDown/></span></summary><div className='account-setting-body'>{notificationsOpen&&<NotificationsForm compact/>}</div></details>
     </IosGroup></section>
@@ -51,7 +48,7 @@ export function SettingsPage(){
   <PageHeader title='账户中心'/>
   <div className='space-y-6 px-4 lg:px-6'>
    {accountError&&<div role='alert' className='ios-inline-error'>账户信息加载失败<Button variant='ghost' onClick={()=>void refreshAccount()}>重试</Button></div>}
-   <IosGroup><IosRow icon={<UserRound/>} label={user?.email||'账户'} detail={'账户余额 '+formatCurrency(user?.balance)}/>{features.data?.rechargeEnabled&&features.data.rechargeVersion>=1&&<IosRow icon={<Wallet/>} label='余额充值' to='/recharge'/>}</IosGroup>
+   <IosGroup><IosRow icon={<UserRound/>} label={user?.email||'账户'} detail={'账户余额 '+formatCurrency(user?.balance)}/><IosRow icon={<Wallet/>} label='余额充值' to='/recharge'/></IosGroup>
    <div className='grid items-start gap-6 lg:grid-cols-2'>
     <section><h2 className='ios-section-label'>账户服务</h2><IosGroup><IosRow icon={<ReceiptText/>} label='订单中心' to='/orders'/><IosRow icon={<Gift/>} tone='purple' label='邀请返利' to='/invite'/></IosGroup></section>
     <div className='space-y-6'>

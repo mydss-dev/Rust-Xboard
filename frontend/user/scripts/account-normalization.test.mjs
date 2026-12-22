@@ -21,4 +21,13 @@ test('XBoard available balance comes from stat[4], never lifetime earnings',()=>
 const {normalizeCommissionDetails}=await load('invite');
 test('independent commission endpoint preserves pagination and omits internal data',()=>{const value=normalizeCommissionDetails({data:[{id:1,get_amount:250,trade_no:'ORDER',created_at:10,notes:'PRIVATE'}],total:21},2);assert.equal(value.pages,3);assert.equal(value.page,2);assert.equal(value.items[0].amount,250);assert.equal(value.items[0].status,null);assert.equal('notes' in value.items[0],false)});
 const {normalizeSessions}=await load('sessions');
-test('sessions only expose display fields and identify the current opaque token id',()=>{const value=normalizeSessions([{id:4,name:'Browser',created_at:'2026-11-29T00:00:00Z',token:'DO_NOT_EXPOSE',tokenable_id:99},{id:7,name:'Other'}],'Bearer 4|opaque-secret');assert.equal(value[0].current,true);assert.equal(value[1].current,false);assert.equal('token' in value[0],false);assert.equal('tokenable_id' in value[0],false);assert.throws(()=>normalizeSessions({},null))});
+test('sessions read device, current marker and Unix seconds without exposing tokens',()=>{
+ const value=normalizeSessions([{id:4,device:'Chrome',is_current:true,created_at:1795564800,token:'DO_NOT_EXPOSE',tokenable_id:99},{id:7,device:'Other'}])
+ assert.equal(value[0].current,true)
+ assert.equal(value[0].name,'Chrome')
+ assert.equal(value[0].createdAt,1795564800)
+ assert.equal(value[1].current,false)
+ assert.equal('token' in value[0],false)
+ assert.equal('tokenable_id' in value[0],false)
+ assert.throws(()=>normalizeSessions({}))
+})

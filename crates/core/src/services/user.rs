@@ -173,6 +173,7 @@ pub struct RemoveSessionRequest {
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct ActiveSessionDto {
     pub id: i64,
+    pub is_current: bool,
     pub name: String,
     pub abilities: Vec<String>,
     /// Client IP the session was created from; `未知 IP` when not recorded
@@ -191,6 +192,7 @@ impl From<&PersonalAccessToken> for ActiveSessionDto {
     fn from(t: &PersonalAccessToken) -> Self {
         Self {
             id: t.id,
+            is_current: false,
             name: t.name.clone(),
             abilities: t.abilities.0.clone(),
             ip: t

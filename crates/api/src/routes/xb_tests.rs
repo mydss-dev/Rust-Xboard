@@ -304,6 +304,7 @@ async fn check_web(s: &AppState) {
     for path in [
         "/api/v1/passport/auth/login",
         "/api/v1/user/info",
+        "/api/v1/user/getActiveSession",
         "/api/v1/user/getSubscribe",
         "/api/v1/user/order/fetch",
         "/api/v1/user/plan/fetch",
@@ -348,6 +349,10 @@ async fn check_web(s: &AppState) {
             assert_eq!(result["data"]["data"].as_array().unwrap().len(), 1);
         } else if path.ends_with("/info") {
             assert_eq!(result["data"]["email"], "xb@example.org");
+        } else if path.ends_with("getActiveSession") {
+            let rows = result["data"].as_array().unwrap();
+            assert_eq!(rows.iter().filter(|r| r["is_current"] == true).count(), 1);
+            assert!(rows.iter().all(|r| r["created_at"].is_i64()));
         } else if path.ends_with("getSubscribe") {
             assert!(
                 result["data"]["subscribe_url"]
