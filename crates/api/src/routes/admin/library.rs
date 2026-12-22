@@ -100,7 +100,7 @@ impl Variant {
         v
     }
 }
-pub(super) async fn run(s: &AppState, kind: &str, op: &str, q: Value) -> AppResult<Value> {
+pub(crate) async fn run(s: &AppState, kind: &str, op: &str, q: Value) -> AppResult<Value> {
     let core = s
         .core
         .as_ref()

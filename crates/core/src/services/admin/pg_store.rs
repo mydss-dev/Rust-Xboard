@@ -2109,6 +2109,7 @@ impl AdminStore for PgRedisAdminStore {
 
     fn drop_server_route(&self, id: i64) -> BoxFuture<'_, AppResult<bool>> {
         Box::pin(async move {
+            if sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM v2_server WHERE route_ids @> jsonb_build_array($1::bigint))").bind(id).fetch_one(&self.db).await?{return Err(AppError::business(409,409,"请先解除节点的路由绑定"))}
             let res = sqlx::query("DELETE FROM v2_server_route WHERE id = $1")
                 .bind(id)
                 .execute(&self.db)

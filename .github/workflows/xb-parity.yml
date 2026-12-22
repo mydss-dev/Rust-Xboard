@@ -41,7 +41,8 @@ jobs:
           cargo test --locked -p xboard-api --lib xb_postgres_contracts -- --ignored --nocapture
       - name: Rust tests
         timeout-minutes: 12
-        run: env -u TEST_DATABASE_URL cargo test --locked --workspace --no-fail-fast
+        run: env -u TEST_DATABASE_URL cargo test --locked --workspace --no-fail-fast -- --test-threads=4
+        if: always()
       - name: Import and verification tests
         if: always()
         working-directory: tools/migrate
