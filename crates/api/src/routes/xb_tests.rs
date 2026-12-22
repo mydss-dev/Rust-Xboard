@@ -36,6 +36,7 @@ async fn xb_postgres_contracts() {
         .unwrap(),
         (300, 600)
     );
+    check_web(&s).await;
     check_listeners(&db).await;
     check_income(&db).await;
     let auth = |id: &str| NodeAuthQuery {
@@ -190,21 +191,20 @@ async fn check_listeners(db: &sqlx::PgPool) {
     .execute(db)
     .await
     .unwrap();
-    for change in [
-        "protocol_settings='{}'",
-        "server_port=0",
-        "relay_port=443",
-        "relay_port=8765",
-        "port='6000-6200',relay_port=6010",
+    for statement in [
+        "UPDATE v2_server SET protocol_settings='{}' WHERE id=$1",
+        "UPDATE v2_server SET server_port=0 WHERE id=$1",
+        "UPDATE v2_server SET relay_port=443 WHERE id=$1",
+        "UPDATE v2_server SET relay_port=8765 WHERE id=$1",
+        "UPDATE v2_server SET port='6000-6200',relay_port=6010 WHERE id=$1",
     ] {
-        let statement = format!("UPDATE v2_server SET {change} WHERE id=$1");
         assert!(
-            sqlx::query(&statement)
+            sqlx::query(statement)
                 .bind(draft)
                 .execute(db)
                 .await
                 .is_err(),
-            "{change}"
+            "{statement}"
         );
     }
     sqlx::query(
@@ -273,4 +273,94 @@ async fn check_income(db: &sqlx::PgPool) {
         ),
         (510, 510, 510)
     );
+}
+
+async fn check_web(s: &AppState) {
+    use axum::{
+        body::{Body, to_bytes},
+        http::Request,
+    };
+    use tower::ServiceExt;
+    let c = s.core.as_ref().unwrap();
+    c.settings
+        .set("secure_path", json!("fixture"))
+        .await
+        .unwrap();
+    c.settings
+        .set("subscribe_url", json!("https://sub.example.org"))
+        .await
+        .unwrap();
+    let password = Uuid::new_v4().to_string();
+    let hash = xboard_core::crypto::password::hash_password_argon2_async(&password)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE v2_user SET password=$1,is_admin=true WHERE id=91")
+        .bind(hash)
+        .execute(&c.db)
+        .await
+        .unwrap();
+    let app = crate::build_router(s.clone());
+    let mut auth = String::new();
+    for path in [
+        "/api/v1/passport/auth/login",
+        "/api/v1/user/info",
+        "/api/v1/user/getSubscribe",
+        "/api/v1/user/order/fetch",
+        "/api/v1/user/plan/fetch",
+        "/api/v2/passport/auth/login",
+        "/api/v2/user/info",
+        "/api/v2/fixture/server/group/fetch",
+        "/api/v2/fixture/user/fetch",
+        "/api/v2/fixture/order/fetch",
+    ] {
+        let login = path.ends_with("/login");
+        let paged = path.starts_with("/api/v2/fixture/") && !path.contains("/group/");
+        let mut req = Request::builder()
+            .uri(path)
+            .header("Host", "fixture.example.org");
+        if !login {
+            req = req.header("Authorization", &auth);
+        }
+        let req = if login || paged {
+            let payload = if login {
+                json!({"email":"xb@example.org","password":password})
+            } else {
+                json!({"current":1,"page_size":10})
+            };
+            req.method("POST")
+                .header("Content-Type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap()
+        } else {
+            req.body(Body::empty()).unwrap()
+        };
+        let resp = app.clone().oneshot(req).await.unwrap();
+        assert!(resp.status().is_success(), "{path}: {}", resp.status());
+        let bytes = to_bytes(resp.into_body(), 1024 * 1024).await.unwrap();
+        let mut result: Value = serde_json::from_slice(&bytes).unwrap();
+        if login {
+            auth = result["data"]["auth_data"].as_str().unwrap().to_owned();
+            assert!(auth.starts_with("Bearer "));
+            result["data"]["auth_data"] = json!("Bearer fixture");
+            result["data"]["token"] = json!("fixture-token");
+        } else if paged {
+            assert_eq!(result["data"]["total"], 1, "{path}");
+            assert_eq!(result["data"]["data"].as_array().unwrap().len(), 1);
+        } else if path.ends_with("/info") {
+            assert_eq!(result["data"]["email"], "xb@example.org");
+        } else if path.ends_with("getSubscribe") {
+            assert!(
+                result["data"]["subscribe_url"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("https://sub.example.org/")
+            );
+        } else {
+            assert!(!result["data"].as_array().unwrap().is_empty(), "{path}");
+        }
+        // Only replay synthetic fixtures in CI, never persist live credentials.
+        if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
+            println!("XB_WEB_FIXTURE {path} {result}");
+        }
+    }
 }
