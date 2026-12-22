@@ -2931,7 +2931,7 @@ impl AdminService {
                 .unwrap_or_else(|| "http://127.0.0.1:7001".to_string())
         };
         Ok(format!(
-            "curl -fsSL https://raw.githubusercontent.com/emmaforge/Xboard-Node/dev/install.sh | sudo bash -s -- --mode machine --panel {} --token {} --machine-id {machine_id}",
+            "curl -fsSL https://github.com/mydss-dev/Xboard-Node/releases/latest/download/install.sh | sudo bash -s -- --mode machine --panel {} --token {} --machine-id {machine_id}",
             shell_quote(&panel_url),
             shell_quote(token),
         ))

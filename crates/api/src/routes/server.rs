@@ -1257,6 +1257,9 @@ struct MachineNodesBody {
 
 #[derive(Debug, Deserialize)]
 struct MachineStatusBody {
+    version: Option<String>,
+    #[serde(default)]
+    upgrade_capable: bool,
     machine_id: Option<i64>,
     token: Option<String>,
     #[serde(flatten)]
@@ -1318,7 +1321,50 @@ async fn v2_machine_status(
         .server_node_service()?
         .report_machine_status(machine_id, &token, &payload.report)
         .await?;
+    if let Some(core) = state.core.as_ref() {
+        return Ok(Json(
+            super::upgrade::transition(
+                &core.db,
+                machine_id,
+                &token,
+                super::upgrade::Event::Report(payload.version, payload.upgrade_capable),
+            )
+            .await?,
+        )
+        .into_response());
+    }
     Ok(Json(json!({ "data": true })).into_response())
+}
+
+async fn upgrade_step<const CLAIM: bool>(
+    State(s): State<AppState>,
+    Query(q): Query<MachineCredsQuery>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> ApiResult<Response> {
+    #[derive(Deserialize)]
+    struct Step {
+        machine_id: Option<i64>,
+        token: Option<String>,
+        upgrade_id: uuid::Uuid,
+    }
+    let v: Step = parse_flexible_bytes(&headers, &body).await?;
+    let id = q
+        .machine_id
+        .or(v.machine_id)
+        .ok_or_else(|| AppError::validation("machine_id"))?;
+    let token = q
+        .token
+        .or(v.token)
+        .filter(|t| !t.is_empty())
+        .ok_or_else(|| AppError::validation("token"))?;
+    use super::upgrade::*;
+    let action = if CLAIM {
+        Event::Claim(v.upgrade_id)
+    } else {
+        Event::Fail(v.upgrade_id)
+    };
+    Ok(Json(transition(db(&s)?, id, &token, action).await?).into_response())
 }
 
 /// Builds all V1 (`/api/v1/server/*`) and V2 (`/api/v2/server/*`) node & machine routes.
@@ -1367,4 +1413,12 @@ pub fn server_router() -> Router<AppState> {
         // V2 Machine endpoints
         .route("/api/v2/server/machine/nodes", post(v2_machine_nodes))
         .route("/api/v2/server/machine/status", post(v2_machine_status))
+        .route(
+            "/api/v2/server/machine/upgrade/claim",
+            post(upgrade_step::<true>),
+        )
+        .route(
+            "/api/v2/server/machine/upgrade/failed",
+            post(upgrade_step::<false>),
+        )
 }

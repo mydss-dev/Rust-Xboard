@@ -5000,7 +5000,7 @@ async fn machine_nodes_changed_pushes_sync_nodes_to_connected_machine() {
         created["install_command"]
             .as_str()
             .unwrap()
-            .contains("raw.githubusercontent.com/emmaforge/Xboard-Node/dev/install.sh"),
+            .contains("github.com/mydss-dev/Xboard-Node/releases/latest/download/install.sh"),
         "install command: {}",
         created["install_command"]
     );

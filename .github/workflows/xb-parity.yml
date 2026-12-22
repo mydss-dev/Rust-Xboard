@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: xb-parity-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   linux:
     runs-on: ubuntu-24.04
@@ -36,7 +36,7 @@ jobs:
         run: |
           for f in migrations/*.sql; do psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null; done
       - name: Rust tests
-        run: cargo test --locked --workspace -- --test-threads=1
+        run: env -u TEST_DATABASE_URL cargo test --locked --workspace
       - name: Import and verification tests
         working-directory: tools/migrate
         run: |

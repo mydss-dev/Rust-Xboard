@@ -18,7 +18,10 @@ use xboard_core::services::admin::dto::{
 use crate::extractors::{AdminUser, FlexibleBody, RequestOrigin};
 use crate::response::{ApiEnvelope, ApiResult};
 use crate::routes::admin::ServerSortRequest;
+use crate::routes::upgrade;
 use crate::state::AppState;
+use serde_json::json;
+use xboard_core::error::AppError;
 
 // =============================================================================
 // 1. Server Groups (`V2\Admin\Server\GroupController`)
@@ -103,9 +106,11 @@ pub async fn server_route_fetch(
     State(state): State<AppState>,
     Path(_secure_path): Path<String>,
     AdminUser(_admin): AdminUser,
-) -> ApiResult<Json<ApiEnvelope<Vec<ServerRouteDto>>>> {
+) -> ApiResult<Json<ApiEnvelope<Value>>> {
     let list = state.admin_service()?.list_server_routes().await?;
-    Ok(ApiEnvelope::success(list))
+    Ok(ApiEnvelope::success(
+        enrich(&state, "routes", json!(list)).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -173,10 +178,12 @@ pub async fn server_manage_get_nodes(
     Path(_secure_path): Path<String>,
     AdminUser(_admin): AdminUser,
     Query(query): Query<HashMap<String, String>>,
-) -> ApiResult<Json<ApiEnvelope<Vec<AdminServerDto>>>> {
+) -> ApiResult<Json<ApiEnvelope<Value>>> {
     let sorts = parse_node_sort_query(&query);
     let list = state.admin_service()?.get_nodes(&sorts).await?;
-    Ok(ApiEnvelope::success(list))
+    Ok(ApiEnvelope::success(
+        enrich(&state, "nodes", json!(list)).await?,
+    ))
 }
 
 /// Single-column node-list sort from `?sort_by=&sort_dir=` (unknown ids are
@@ -475,9 +482,11 @@ pub async fn server_machine_fetch(
     State(state): State<AppState>,
     Path(_secure_path): Path<String>,
     AdminUser(_admin): AdminUser,
-) -> ApiResult<Json<ApiEnvelope<Vec<ServerMachineDto>>>> {
+) -> ApiResult<Json<ApiEnvelope<Value>>> {
     let list = state.admin_service()?.list_machines().await?;
-    Ok(ApiEnvelope::success(list))
+    Ok(ApiEnvelope::success(
+        enrich(&state, "machines", json!(list)).await?,
+    ))
 }
 
 #[utoipa::path(
@@ -650,6 +659,9 @@ pub async fn server_machine_history(
 
 pub fn router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
+        .routes(routes!(latest_release))
+        .routes(routes!(machine_upgrade))
+        .routes(routes!(relay_exits))
         .routes(routes!(server_group_fetch))
         .routes(routes!(server_group_save))
         .routes(routes!(server_group_drop))
@@ -710,4 +722,69 @@ mod tests {
         let by_traffic = parse_node_sort_query(&query(&[("sort_by", "traffic")]));
         assert!(!by_traffic[0].desc);
     }
+}
+
+async fn enrich(
+    s: &AppState,
+    kind: &str,
+    mut items: Value,
+) -> xboard_core::error::AppResult<Value> {
+    let Some(core) = &s.core else {
+        return Ok(items);
+    };
+    let query = match kind {
+        "nodes" => "SELECT id,jsonb_build_object('relay_port',relay_port) FROM v2_server",
+        "machines" => {
+            "SELECT id,jsonb_build_object('version',agent_version,'upgrade_capable',upgrade_capable,'upgrade',upgrade_status) FROM v2_server_machine"
+        }
+        _ => {
+            "SELECT r.id,jsonb_build_object('exit_node_id',r.exit_node_id,'exit_user_id',r.exit_user_id,'relay_link_checks',coalesce((SELECT jsonb_object_agg(n.id::text,n.relay_state->'link_checks'->(r.exit_node_id::text)) FROM v2_server n WHERE n.relay_valid_until>now() AND n.route_ids @> jsonb_build_array(r.id) AND r.action='proxy_relay' AND n.relay_state->'link_checks' ? (r.exit_node_id::text)), '{}'::jsonb)) FROM v2_server_route r"
+        }
+    };
+    let mut index: HashMap<i64, Value> = sqlx::query_as::<_, (i64, Value)>(query)
+        .fetch_all(&core.db)
+        .await?
+        .into_iter()
+        .collect();
+    if let Some(arr) = items.as_array_mut() {
+        for row in arr {
+            if let Some(mut extra) = row["id"].as_i64().and_then(|i| index.remove(&i)) {
+                if kind == "machines" {
+                    extra["upgrade"] = upgrade::visible(extra["upgrade"].take());
+                }
+                if let (Some(obj), Value::Object(values)) = (row.as_object_mut(), extra) {
+                    obj.extend(values)
+                }
+            }
+        }
+    }
+    Ok(items)
+}
+#[utoipa::path(get,path="/api/v2/{secure_path}/server/machine/latest-release",tag="AdminServer",security(("bearer_auth"=[])),responses((status=200,description="Stable release")))]
+async fn latest_release(AdminUser(_): AdminUser) -> ApiResult<Json<ApiEnvelope<Value>>> {
+    Ok(ApiEnvelope::success(
+        json!({"version":upgrade::latest().await?}),
+    ))
+}
+#[utoipa::path(post,path="/api/v2/{secure_path}/server/machine/upgrade",tag="AdminServer",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Queue upgrade")))]
+async fn machine_upgrade(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+    FlexibleBody(v): FlexibleBody<Value>,
+) -> ApiResult<Json<ApiEnvelope<Value>>> {
+    let id = v["id"]
+        .as_i64()
+        .filter(|n| *n > 0)
+        .ok_or_else(|| AppError::validation("需要主机 ID"))?;
+    Ok(ApiEnvelope::success(
+        upgrade::queue(&s, id, v["version"].as_str().unwrap_or_default()).await?,
+    ))
+}
+#[utoipa::path(get,path="/api/v2/{secure_path}/server/route/relayExits",tag="AdminServer",security(("bearer_auth"=[])),responses((status=200,description="Eligible exits")))]
+async fn relay_exits(
+    State(s): State<AppState>,
+    AdminUser(_): AdminUser,
+) -> ApiResult<Json<ApiEnvelope<Vec<Value>>>> {
+    let rows=sqlx::query_scalar::<_,Value>("SELECT jsonb_build_object('id',s.id,'name',s.name) FROM v2_server s JOIN v2_server_machine m ON m.id=s.machine_id WHERE s.enabled AND m.is_active AND s.relay_port IS NOT NULL ORDER BY s.id").fetch_all(upgrade::db(&s)?).await.map_err(AppError::from)?;
+    Ok(ApiEnvelope::success(rows))
 }
