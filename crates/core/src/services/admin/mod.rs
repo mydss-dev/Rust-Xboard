@@ -3719,8 +3719,19 @@ impl AdminService {
         Ok(csv)
     }
 
-    pub async fn send_mass_mail(&self, req: &AdminUserSendMailRequest) -> AppResult<usize> {
-        if req.subject.trim().is_empty() || req.content.trim().is_empty() {
+    pub async fn send_mass_mail(&self, req: &AdminUserSendMailRequest) -> AppResult<Value> {
+        use sha2::{Digest, Sha256};
+        if !matches!(req.scope.as_deref(), Some("selected" | "all" | "filtered")) {
+            return Err(AppError::validation("请明确收件范围"));
+        }
+        if req.preview
+            && (req.recipient_signature.is_some()
+                || !req.subject.is_empty()
+                || !req.content.is_empty())
+        {
+            return Err(AppError::validation("预览不能携带发送内容"));
+        }
+        if !req.preview && (req.subject.trim().is_empty() || req.content.trim().is_empty()) {
             return Err(AppError::validation("主题和内容不能为空"));
         }
         let scope_req = AdminUserBulkScopeRequest {
@@ -3739,7 +3750,12 @@ impl AdminService {
         const CHUNK_SIZE: i64 = 1000;
         let mut last_id: i64 = 0;
         let mut sent_count = 0usize;
-
+        if scope == BulkScope::Selected && (req.user_ids.is_empty() || req.user_ids.len() > 500) {
+            return Err(AppError::validation("请选择 1 至 500 个收件人"));
+        }
+        let mut recipients = Vec::new();
+        let mut digest = Sha256::new();
+        digest.update(json!(["bulk-mail", req.scope, req.filter]).to_string());
         loop {
             let users = self
                 .store
@@ -3756,8 +3772,40 @@ impl AdminService {
                 break;
             }
 
+            for rel in &users {
+                if rel.user.email.trim().is_empty() {
+                    return Err(AppError::validation("收件地址无效"));
+                }
+                digest.update(json!([rel.user.id, rel.user.email]).to_string());
+            }
+            recipients.extend(users);
+            if page_len < CHUNK_SIZE {
+                break;
+            }
+        }
+        if scope == BulkScope::Selected && recipients.len() != req.user_ids.len() {
+            return Err(AppError::business(409, 409, "收件人已变化"));
+        }
+        let signature = hex::encode(digest.finalize());
+        if req.preview {
+            let cap = if scope == BulkScope::Selected {
+                500
+            } else {
+                20
+            };
+            let rows = recipients
+                .iter()
+                .take(cap)
+                .map(|r| json!({"id":r.user.id,"email":r.user.email}))
+                .collect::<Vec<_>>();
+            return Ok(json!({"signature":signature,"count":recipients.len(),"rows":rows}));
+        }
+        if recipients.is_empty() || req.recipient_signature.as_deref() != Some(&signature) {
+            return Err(AppError::business(409, 409, "收件范围已变化，请重新预览"));
+        }
+        for users in recipients.chunks(CHUNK_SIZE as usize) {
             let mail_requests: Vec<SendMailRequest> = users
-                .into_iter()
+                .iter()
                 .map(|rel| {
                     let u = &rel.user;
                     let mut placeholders = HashMap::new();
@@ -3820,11 +3868,8 @@ impl AdminService {
                 .await;
 
             sent_count += outcomes.into_iter().filter(|&ok| ok).count();
-            if page_len < CHUNK_SIZE {
-                break;
-            }
         }
-        Ok(sent_count)
+        Ok(json!({"sent":sent_count}))
     }
 
     /// Fast cutoff (best-effort, `fast_cutoff_enable`-gated): after an
@@ -4475,14 +4520,25 @@ impl AdminService {
             .into_iter()
             .map(|r| {
                 let c = r.code;
+                let effective_status = if c.status == 3 {
+                    3
+                } else if c.usage_count >= c.max_usage {
+                    1
+                } else if c.status == 2 || c.expires_at.is_some_and(|ts| ts < Utc::now()) {
+                    2
+                } else if c.usage_count > 0 || c.status == 1 {
+                    1
+                } else {
+                    0
+                };
                 GiftCardCodeDto {
                     id: c.id,
                     template_id: c.template_id,
                     template_name: r.template_name,
                     code: c.code,
                     batch_id: c.batch_id,
-                    status_name: gift_card_status_name(c.status).to_string(),
-                    status: c.status,
+                    status_name: gift_card_status_name(effective_status).to_string(),
+                    status: effective_status,
                     user_id: c.user_id,
                     user_email: r.user_email.as_deref().map(mask_email),
                     used_at: c.used_at,

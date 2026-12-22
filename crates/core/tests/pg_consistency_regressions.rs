@@ -1625,6 +1625,8 @@ async fn pg_migrate_from_v2b_step3_history_kinds() {
             updated_at: Some(1_700_000_100),
         }],
         server_routes: vec![LegacyServerRouteRecord {
+            exit_node_id: None,
+            exit_user_id: None,
             id: 5,
             remarks: "route-5".into(),
             match_rules: json!([{ "type": "field", "field": "domain" }]),

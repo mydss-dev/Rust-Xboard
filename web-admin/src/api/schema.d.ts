@@ -4719,11 +4719,13 @@ export interface components {
             sort?: components["schemas"]["SortClause"][];
         };
         AdminUserSendMailRequest: {
-            content: string;
+            preview?: boolean;
+            recipient_signature?: string | null;
+            content?: string;
             filter?: components["schemas"]["FilterItem"][];
             scope?: string | null;
             sort?: components["schemas"]["SortClause"][];
-            subject: string;
+            subject?: string;
             user_ids?: number[];
         };
         AdminUserUpdateRequest: {

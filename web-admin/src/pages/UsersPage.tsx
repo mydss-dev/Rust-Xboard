@@ -502,19 +502,27 @@ export function UsersPage() {
   };
 
   const sendMailMutation = useMutation({
-    mutationFn: async () =>
-      unwrapEnvelope(
+    mutationFn: async () => {
+      const params = { path: adminPathParams() };
+      const scope = combinedFilters.length ? 'filtered' : 'all';
+      const audience = { scope, filter: combinedFilters };
+      const preview = unwrapEnvelope(
         await apiClient.POST('/api/v2/{secure_path}/user/sendMail', {
-          params: { path: adminPathParams() },
-          body: {
-            subject: mailSubject.trim(),
-            content: mailBody.trim(),
-            scope: 'filtered',
-            filter: combinedFilters,
-          },
+          params, body: { ...audience, preview: true },
         }),
-      ),
+      ) as unknown as { count: number; signature: string; rows: Array<{ email: string }> };
+      if (!preview.count || !preview.signature) throw new Error('没有可用的收件人');
+      const sample = preview.rows.map(row => row.email).join('\n');
+      if (!window.confirm('确认发送给 ' + preview.count + ' 位收件人？\n' + sample)) return undefined;
+      return unwrapEnvelope(
+        await apiClient.POST('/api/v2/{secure_path}/user/sendMail', {
+          params, body: { ...audience, subject: mailSubject.trim(), content: mailBody.trim(),
+            recipient_signature: preview.signature },
+        }),
+      );
+    },
     onSuccess: (data) => {
+      if (data === undefined) return;
       const sent = (data as unknown as { sent?: number } | null)?.sent ?? 0;
       setMailOpen(false);
       setMailSubject('');

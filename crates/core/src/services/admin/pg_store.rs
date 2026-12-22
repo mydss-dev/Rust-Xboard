@@ -3705,6 +3705,27 @@ impl AdminStore for PgRedisAdminStore {
             push_coupon_filters!(&mut count_qb);
             push_coupon_filters!(&mut data_qb);
 
+            if let Some(kw) = q
+                .keyword
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+            {
+                if kw.chars().count() > 254 {
+                    return Err(AppError::validation("搜索词过长"));
+                }
+                for qb in [&mut count_qb, &mut data_qb] {
+                    qb.push(" AND (");
+                    qb.push("strpos(lower(name),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(" OR ");
+                    qb.push("strpos(lower(code),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(")");
+                }
+            }
             let total: i64 = count_qb.build_query_scalar().fetch_one(&self.db).await?;
             data_qb.push(" ORDER BY created_at DESC, id DESC LIMIT ");
             data_qb.push_bind(page_size);
@@ -3901,6 +3922,23 @@ impl AdminStore for PgRedisAdminStore {
                 data_qb.push_bind(b);
             }
 
+            if let Some(kw) = q
+                .keyword
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+            {
+                if kw.chars().count() > 254 {
+                    return Err(AppError::validation("搜索词过长"));
+                }
+                for qb in [&mut count_qb, &mut data_qb] {
+                    qb.push(" AND (");
+                    qb.push("strpos(lower(t.name),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(")");
+                }
+            }
             let total: i64 = count_qb.build_query_scalar().fetch_one(&self.db).await?;
             data_qb.push(" ORDER BY t.sort ASC, t.created_at DESC, t.id DESC LIMIT ");
             data_qb.push_bind(per_page);
@@ -4176,12 +4214,35 @@ impl AdminStore for PgRedisAdminStore {
                 data_qb.push_bind(bid.trim().to_string());
             }
             if let Some(st) = q.status {
-                count_qb.push(" AND c.status = ");
-                count_qb.push_bind(st);
-                data_qb.push(" AND c.status = ");
-                data_qb.push_bind(st);
+                if !(0..=3).contains(&st) {
+                    return Err(AppError::validation("无效礼品码状态"));
+                }
+                for qb in [&mut count_qb, &mut data_qb] {
+                    qb.push(" AND (CASE WHEN c.status=3 THEN 3 WHEN c.usage_count>=c.max_usage THEN 1 WHEN c.status=2 OR c.expires_at<now() THEN 2 WHEN c.usage_count>0 OR c.status=1 THEN 1 ELSE 0 END)=").push_bind(st);
+                }
             }
 
+            if let Some(kw) = q
+                .keyword
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+            {
+                if kw.chars().count() > 254 {
+                    return Err(AppError::validation("搜索词过长"));
+                }
+                for qb in [&mut count_qb, &mut data_qb] {
+                    qb.push(" AND (");
+                    qb.push("strpos(lower(c.code),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(" OR ");
+                    qb.push("strpos(lower(c.batch_id),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(")");
+                }
+            }
             let total: i64 = count_qb.build_query_scalar().fetch_one(&self.db).await?;
             data_qb.push(" ORDER BY c.created_at DESC, c.id DESC LIMIT ");
             data_qb.push_bind(per_page);
@@ -4356,6 +4417,20 @@ impl AdminStore for PgRedisAdminStore {
                 data_qb.push_bind(uid);
             }
 
+            for qb in [&mut count_qb, &mut data_qb] {
+                if let Some(v) = &q.user_email {
+                    if !v.contains('@') || v.len() > 254 {
+                        return Err(AppError::validation("邮箱无效"));
+                    }
+                    qb.push(" AND EXISTS(SELECT FROM v2_user usr WHERE usr.id=u.user_id AND lower(usr.email)=lower(").push_bind(v.trim().to_owned()).push("))");
+                }
+                if let Some(v) = &q.code {
+                    if v.trim().is_empty() || v.len() > 32 {
+                        return Err(AppError::validation("礼品码无效"));
+                    }
+                    qb.push(" AND EXISTS(SELECT FROM v2_gift_card_code gc WHERE gc.id=u.code_id AND gc.code=").push_bind(v.trim().to_owned()).push(")");
+                }
+            }
             let total: i64 = count_qb.build_query_scalar().fetch_one(&self.db).await?;
             data_qb.push(" ORDER BY u.created_at DESC, u.id DESC LIMIT ");
             data_qb.push_bind(per_page);
@@ -4528,6 +4603,27 @@ impl AdminStore for PgRedisAdminStore {
             push_tk_filters!(&mut count_qb);
             push_tk_filters!(&mut data_qb);
 
+            if let Some(kw) = q
+                .keyword
+                .as_deref()
+                .map(str::trim)
+                .filter(|k| !k.is_empty())
+            {
+                if kw.chars().count() > 254 {
+                    return Err(AppError::validation("搜索词过长"));
+                }
+                for qb in [&mut count_qb, &mut data_qb] {
+                    qb.push(" AND (");
+                    qb.push("strpos(lower(tk.subject),lower(")
+                        .push_bind(kw.to_owned())
+                        .push("))>0");
+                    qb.push(" OR ");
+                    qb.push("lower(u.email)=lower(")
+                        .push_bind(kw.to_owned())
+                        .push(")");
+                    qb.push(")");
+                }
+            }
             let total: i64 = count_qb.build_query_scalar().fetch_one(&self.db).await?;
             data_qb.push(" ORDER BY tk.updated_at DESC, tk.id DESC LIMIT ");
             data_qb.push_bind(page_size);

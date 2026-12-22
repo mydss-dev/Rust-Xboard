@@ -6035,19 +6035,26 @@ async fn performance_reliability_batching_and_mail_counting_regressions() {
         .lock()
         .unwrap()
         .insert("member@example.com".to_string());
-    let sent = admin
-        .send_mass_mail(&AdminUserSendMailRequest {
-            scope: Some("ids".into()),
-            user_ids: vec![1, 2],
-            filter: vec![],
-            sort: vec![],
-            subject: "Notice".into(),
-            content: "Hello {{user.email}}".into(),
-        })
-        .await
-        .unwrap();
+    let mut request = AdminUserSendMailRequest {
+        scope: Some("selected".into()),
+        user_ids: vec![1, 2],
+        filter: vec![],
+        sort: vec![],
+        preview: true,
+        recipient_signature: None,
+        subject: String::new(),
+        content: String::new(),
+    };
+    let preview = admin.send_mass_mail(&request).await.unwrap();
+    request.preview = false;
+    request.subject = "Notice".into();
+    request.content = "Hello {{user.email}}".into();
+    request.recipient_signature = Some("stale".into());
+    assert!(admin.send_mass_mail(&request).await.is_err());
+    request.recipient_signature = Some(preview["signature"].as_str().unwrap().into());
+    let sent = admin.send_mass_mail(&request).await.unwrap();
     assert_eq!(
-        sent, 1,
+        sent["sent"], 1,
         "SMTP-failed recipient must not be counted in mass-mail sent_count"
     );
 

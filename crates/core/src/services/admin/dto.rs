@@ -1532,7 +1532,12 @@ pub struct AdminUserBulkScopeRequest {
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct AdminUserSendMailRequest {
+    #[serde(default)]
+    pub preview: bool,
+    pub recipient_signature: Option<String>,
+    #[serde(default)]
     pub subject: String,
+    #[serde(default)]
     pub content: String,
     pub scope: Option<String>,
     #[serde(default)]
@@ -1555,6 +1560,7 @@ pub struct AdminSetInviteUserRequest {
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct AdminCouponQuery {
+    pub keyword: Option<String>,
     pub current: Option<i64>,
     #[serde(alias = "pageSize")]
     pub page_size: Option<i64>,
@@ -1618,6 +1624,7 @@ pub struct CouponUpdateRequest {
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct GiftCardTemplateQuery {
+    pub keyword: Option<String>,
     #[serde(rename = "type")]
     pub card_type: Option<i16>,
     pub status: Option<i16>,
@@ -1712,6 +1719,7 @@ pub enum GiftCardGenerateCodesOutcome {
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct GiftCardCodeQuery {
+    pub keyword: Option<String>,
     pub template_id: Option<i64>,
     pub batch_id: Option<String>,
     pub status: Option<i16>,
@@ -1761,6 +1769,8 @@ pub struct GiftCardUpdateCodeRequest {
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct GiftCardUsageQuery {
+    pub user_email: Option<String>,
+    pub code: Option<String>,
     pub template_id: Option<i64>,
     pub user_id: Option<i64>,
     pub page: Option<i64>,
@@ -1822,6 +1832,7 @@ pub struct GiftCardStatisticsDto {
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
 pub struct AdminTicketQuery {
+    pub keyword: Option<String>,
     pub id: Option<i64>,
     pub status: Option<i16>,
     #[serde(default)]

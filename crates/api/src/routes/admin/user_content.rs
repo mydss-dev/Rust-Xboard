@@ -249,8 +249,9 @@ pub async fn user_send_mail(
     AdminUser(_admin): AdminUser,
     FlexibleBody(req): FlexibleBody<AdminUserSendMailRequest>,
 ) -> ApiResult<Json<ApiEnvelope<Value>>> {
-    let sent = state.admin_service()?.send_mass_mail(&req).await?;
-    Ok(ApiEnvelope::success(json!({ "sent": sent })))
+    Ok(ApiEnvelope::success(
+        state.admin_service()?.send_mass_mail(&req).await?,
+    ))
 }
 
 #[utoipa::path(
