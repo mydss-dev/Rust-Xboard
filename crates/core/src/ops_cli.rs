@@ -88,6 +88,8 @@ pub struct CheckServerSummary {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LegacyMigrationBundle {
     #[serde(default)]
+    pub xb: Value,
+    #[serde(default)]
     pub settings: HashMap<String, Value>,
     /// Optional per-setting metadata (`group` / `type` columns of `v2_settings`).
     /// Nothing in the Rust panel reads these columns today (all settings lookups
@@ -478,6 +480,10 @@ pub struct OrphanOrderRemap {
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct LegacyServerRouteRecord {
+    #[serde(default)]
+    pub exit_node_id: Option<i64>,
+    #[serde(default)]
+    pub exit_user_id: Option<i64>,
     pub id: i64,
     pub remarks: String,
     /// Routing match rules (JSON array; accepts an array or a JSON string).
@@ -2129,13 +2135,13 @@ impl OpsCliStore for PgRedisOpsCliStore {
                     normalize_json_nullable(&route.match_rules).unwrap_or_else(|| json!([]));
                 sqlx::query(
                     r#"
-                    INSERT INTO v2_server_route (id, remarks, match, action, action_value, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7)
+                    INSERT INTO v2_server_route (id, remarks, match, action, action_value, created_at, updated_at,exit_node_id,exit_user_id)
+                    VALUES ($1, $2, $3, $4, $5, $6, $7,$8,$9)
                     ON CONFLICT (id) DO UPDATE SET
                         remarks = EXCLUDED.remarks,
                         match = EXCLUDED.match,
                         action = EXCLUDED.action,
-                        action_value = EXCLUDED.action_value,
+                        action_value = EXCLUDED.action_value,exit_node_id=excluded.exit_node_id,exit_user_id=excluded.exit_user_id,
                         updated_at = EXCLUDED.updated_at
                     "#,
                 )
@@ -2145,7 +2151,7 @@ impl OpsCliStore for PgRedisOpsCliStore {
                 .bind(&route.action)
                 .bind(&route.action_value)
                 .bind(c_at)
-                .bind(u_at)
+                .bind(u_at).bind(route.exit_node_id).bind(route.exit_user_id)
                 .execute(&mut *tx)
                 .await?;
                 summary.routes_imported += 1;
@@ -4756,6 +4762,7 @@ impl OpsCliStore for PgRedisOpsCliStore {
             // neither native nor externally imported plugin records are
             // imported, and no inventory is kept. Count only, for the report.
             summary.plugins_skipped = bundle.plugins.len();
+            crate::xb_import::restore(&mut tx, &bundle.xb).await?;
 
             tx.commit().await?;
             Ok(summary)

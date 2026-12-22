@@ -1,7 +1,7 @@
 pub mod commerce;
 pub mod config;
 pub mod ip_ban;
-mod library;
+pub(crate) mod library;
 pub mod server;
 pub mod subscribe_guard;
 pub mod subscribe_risk;

@@ -14,6 +14,7 @@ pub mod services;
 pub mod settings;
 pub mod subscribe_client;
 pub mod user_agent;
+mod xb_import;
 
 use std::path::PathBuf;
 use std::sync::Arc;

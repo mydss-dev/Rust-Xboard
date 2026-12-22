@@ -866,7 +866,18 @@ TABLE_TO_KIND = {
 }
 
 # Tables we read rows from (everything else is only counted).
-WANTED_TABLES = set(TABLE_TO_KIND) | {
+XB_FIELDS = {
+    "identity_relay_usage_sessions": "node_id session_id u d",
+    "identity_relay_user_usage": "node_id session_id user_id u d",
+    "identity_relay_certificates": "node_id machine_id key_hash certificate expires_at",
+    "v2_custom_subscribe_templates": "id client label content",
+    "v2_mail_template_library": "id purpose label subject content active_custom_id",
+    "v2_subscribe_templates": "name active_custom_id",
+    "v2_server": "id relay_port",
+    "v2_server_machine": "id agent_version upgrade_capable upgrade_status",
+    "v2_order": "id coupon_use_reserved",
+}
+WANTED_TABLES = set(TABLE_TO_KIND) | set(XB_FIELDS) | {
     "v2_log",          # dropped with a report (pre-2026-03-11 shape)
     "v2_plugins",      # skipped by user decision (counted only)
     "v2_server_hysteria", "v2_server_shadowsocks", "v2_server_trojan",
@@ -1594,7 +1605,7 @@ def pass1_collect(parser: DumpParser, ctx: Ctx) -> None:
             ctx.schema_notes.append(
                 f"{table}: columns absent from dump (fields omitted from "
                 f"bundle): {', '.join(missing)}")
-        extra = sorted(names - expected - {"id"})
+        extra = sorted(names - expected - {"id"} - set(XB_FIELDS.get(table, "").split()))
         if extra:
             ctx.schema_notes.append(
                 f"{table}: unmapped columns present in dump (values "
@@ -1606,7 +1617,7 @@ def pass1_collect(parser: DumpParser, ctx: Ctx) -> None:
 EXPECTED_COLUMNS = {
     "v2_settings": {"group", "type", "name", "value"},
     "v2_server_group": {"name", "created_at", "updated_at"},
-    "v2_server_route": {"remarks", "match", "action", "action_value",
+    "v2_server_route": {"exit_node_id", "exit_user_id", "remarks", "match", "action", "action_value",
                         "created_at", "updated_at"},
     "v2_server_machine": {"name", "token", "notes", "is_active",
                           "last_seen_at", "load_status", "created_at",
@@ -1910,12 +1921,18 @@ def transform_server_group(row: dict, ctx: Ctx) -> dict:
 
 def transform_server_route(row: dict, ctx: Ctx) -> dict:
     rid = _req_id(row, ctx, "server_routes")
+    if row.get("action") in ("proxy_node", "proxy_relay"):
+        if not row.get("exit_node_id") or (row["action"] == "proxy_node" and not row.get("exit_user_id")):
+            raise ValueError("managed route missing its binding: %s" % rid)
     rec = {
         "id": rid,
         "remarks": _req_str(row, "remarks"),
         "match": json_array(row.get("match"), ctx, rid, "match"),
         "action": _req_str(row, "action"),
     }
+    for col in ("exit_node_id", "exit_user_id"):
+        if col in row:
+            rec[col] = row[col]
     if "action_value" in row:
         rec["action_value"] = row.get("action_value")
     _timestamps(rec, row, ctx, rid)
@@ -3266,12 +3283,26 @@ def pass2_export(opts: Opts, ctx: Ctx, writer: BundleWriter,
                  resume_max_id: dict[str, int]) -> None:
     settings: dict = {}
     settings_meta: dict = {}
+    xb = {}
     parser = DumpParser(opts.dump, ctx.report)
     for event in parser.iter_events(WANTED_TABLES):
         if event[0] == "create":
             continue
         _, table, row = event
         ctx.current_table = table
+        if table in XB_FIELDS:
+            keys = XB_FIELDS[table].split()
+            if table not in TABLE_TO_KIND or keys[1] in row:
+                values = {k: _jsonable(row.get(k)) for k in keys}
+                if table == "v2_server_machine":
+                    job = values.get("upgrade_status")
+                    if isinstance(job, str):
+                        job = json.loads(job)
+                    if job and job.get("state") in ("pending", "running"):
+                        raise ValueError("finish machine upgrades before cutover")
+                    values["upgrade_status"] = job
+                if table != "v2_order" or values["coupon_use_reserved"] is not None:
+                    xb.setdefault(table, []).append(values)
         kind = TABLE_TO_KIND.get(table)
         if kind is None:
             continue
@@ -3348,6 +3379,8 @@ def pass2_export(opts: Opts, ctx: Ctx, writer: BundleWriter,
     ctx.flush_stat_users_agg(writer)
     writer.set_bundle_json("settings", settings)
     writer.set_bundle_json("settings_meta", settings_meta)
+    if xb:
+        writer.set_bundle_json("xb", xb)
 
 
 # ---------------------------------------------------------------------------

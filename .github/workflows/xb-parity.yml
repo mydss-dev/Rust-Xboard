@@ -32,12 +32,18 @@ jobs:
           cache-on-failure: true
       - name: Compile workspace
         run: cargo test --locked --workspace --no-run
-      - name: Migrate isolated database
+      - name: XB PostgreSQL contracts
         run: |
-          for f in migrations/*.sql; do psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f "$f" >/dev/null; done
+          export DATABASE_URL="$TEST_DATABASE_URL" JWT_SECRET="$(openssl rand -hex 40)" RUN_MIGRATIONS=true
+          export XBOARD_RELAY_ISSUER_CERT_FILE="$RUNNER_TEMP/ca.crt" XBOARD_RELAY_ISSUER_KEY_FILE="$RUNNER_TEMP/ca.key" XB_CSR="$RUNNER_TEMP/node.csr"
+          openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=fixture -addext basicConstraints=critical,CA:TRUE -days 730 -keyout "$XBOARD_RELAY_ISSUER_KEY_FILE" -out "$XBOARD_RELAY_ISSUER_CERT_FILE"
+          openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=node-77.relay.invalid -keyout "$RUNNER_TEMP/node.key" -out "$XB_CSR"
+          cargo test --locked -p xboard-api --lib xb_postgres_contracts -- --ignored --nocapture
       - name: Rust tests
-        run: env -u TEST_DATABASE_URL cargo test --locked --workspace
+        timeout-minutes: 12
+        run: env -u TEST_DATABASE_URL cargo test --locked --workspace --no-fail-fast
       - name: Import and verification tests
+        if: always()
         working-directory: tools/migrate
         run: |
           python3 -m pip install bcrypt
