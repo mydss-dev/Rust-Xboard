@@ -305,10 +305,21 @@ pub async fn mail_template_save(
     State(state): State<AppState>,
     Path(_secure_path): Path<String>,
     AdminUser(_admin): AdminUser,
-    FlexibleBody(req): FlexibleBody<MailTemplateSaveRequest>,
-) -> ApiResult<Json<ApiEnvelope<bool>>> {
-    let ok = state.admin_service()?.save_mail_template(&req).await?;
-    Ok(ApiEnvelope::success(ok))
+    FlexibleBody(req): FlexibleBody<serde_json::Value>,
+) -> ApiResult<Json<ApiEnvelope<serde_json::Value>>> {
+    if req.get("label").is_some() {
+        return Ok(ApiEnvelope::success(
+            super::library::run(&state, "mail", "save", req).await?,
+        ));
+    }
+    if state.core.is_some() {
+        return Err(xboard_core::error::AppError::business(409, 409, "请使用邮件模板库").into());
+    }
+    let req: MailTemplateSaveRequest = serde_json::from_value(req)
+        .map_err(|_| xboard_core::error::AppError::validation("无效邮件模板"))?;
+    Ok(ApiEnvelope::success(serde_json::json!(
+        state.admin_service()?.save_mail_template(&req).await?
+    )))
 }
 
 #[utoipa::path(
@@ -328,6 +339,11 @@ pub async fn mail_template_reset(
     AdminUser(_admin): AdminUser,
     FlexibleBody(req): FlexibleBody<MailTemplateNameRequest>,
 ) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    if state.core.is_some() {
+        return Err(
+            xboard_core::error::AppError::business(409, 409, "请从模板库选择内置模板").into(),
+        );
+    }
     let ok = state
         .admin_service()?
         .reset_mail_template(&req.name)
@@ -350,11 +366,26 @@ pub async fn mail_template_test(
     State(state): State<AppState>,
     Path(_secure_path): Path<String>,
     AdminUser(admin): AdminUser,
-    FlexibleBody(req): FlexibleBody<MailTemplateTestRequest>,
+    FlexibleBody(v): FlexibleBody<serde_json::Value>,
 ) -> ApiResult<Json<ApiEnvelope<bool>>> {
+    let req: MailTemplateTestRequest = serde_json::from_value(v.clone())
+        .map_err(|_| xboard_core::error::AppError::validation("无效测试请求"))?;
+    let variant = if v.get("id").is_some() {
+        let item = super::library::run(&state, "mail", "get", v).await?;
+        Some(
+            item["id"]
+                .as_i64()
+                .map(|_| xboard_core::services::mail::CustomMailTemplate {
+                    subject: item["subject"].as_str().unwrap_or_default().into(),
+                    content: item["content"].as_str().unwrap_or_default().into(),
+                }),
+        )
+    } else {
+        None
+    };
     let data = state
         .admin_service()?
-        .test_mail_template(&req, &admin.user().email)
+        .test_saved_mail_template(&req, &admin.user().email, variant)
         .await?;
     Ok(ApiEnvelope::success(data))
 }

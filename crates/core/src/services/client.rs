@@ -1717,6 +1717,11 @@ impl ClientService {
         Self::load_nodes_for_group_uncached(self.store.as_ref(), gid).await
     }
 
+    pub async fn invalidate_templates(&self) {
+        if let Some(c) = &self.templates_cache {
+            c.invalidate(&0).await;
+        }
+    }
     async fn load_cached_subscribe_templates(&self) -> AppResult<BTreeMap<String, String>> {
         if let Some(ref cache) = self.templates_cache {
             let store = Arc::clone(&self.store);

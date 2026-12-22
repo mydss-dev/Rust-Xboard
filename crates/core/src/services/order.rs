@@ -1211,6 +1211,7 @@ impl OrderStore for PgOrderStore {
 
             // Validate & decrement coupon inside the same transaction
             let mut coupon_id: Option<i64> = None;
+            let mut reserved = false;
             if let Some(ref coupon) = locked_coupon {
                 let user_used: i64 = if coupon.limit_use_with_user.is_some() {
                     sqlx::query_scalar(
@@ -1239,6 +1240,7 @@ impl OrderStore for PgOrderStore {
                 )?;
 
                 if coupon.limit_use.is_some() {
+                    reserved = true;
                     let dec = sqlx::query(
                         r#"
                         UPDATE v2_coupon
@@ -1469,7 +1471,7 @@ impl OrderStore for PgOrderStore {
                     surplus_amount, surplus_credit, balance_amount,
                     surplus_order_ids, status, commission_status,
                     commission_balance, actual_commission_balance,
-                    paid_at, created_at, updated_at
+                    paid_at, created_at, updated_at, coupon_use_reserved
                 )
                 VALUES (
                     $1, $2, $3, $4, NULL,
@@ -1478,7 +1480,7 @@ impl OrderStore for PgOrderStore {
                     $10, $11, $12,
                     $13, $14, 0,
                     $15, NULL,
-                    NULL, $16, $16
+                    NULL, $16, $16, $17
                 )
                 RETURNING *
                 "#,
@@ -1499,6 +1501,7 @@ impl OrderStore for PgOrderStore {
             .bind(Order::STATUS_PENDING)
             .bind(commission_balance)
             .bind(now)
+            .bind(reserved)
             .fetch_one(&mut *tx)
             .await?;
 
@@ -2382,9 +2385,10 @@ impl OrderStore for PgOrderStore {
             // before locking `v2_user` (preserves global lock order `v2_coupon -> v2_user`).
             if let Some(cid) = order.coupon_id {
                 sqlx::query(
-                    "UPDATE v2_coupon SET limit_use = limit_use + 1, updated_at = NOW() WHERE id = $1 AND limit_use IS NOT NULL",
+                    "UPDATE v2_coupon SET limit_use = limit_use + 1, updated_at = NOW() WHERE id = $1 AND limit_use IS NOT NULL AND EXISTS (SELECT FROM v2_order WHERE id=$2 AND paid_at IS NULL AND coupon_use_reserved IS TRUE)",
                 )
                 .bind(cid)
+                .bind(order.id)
                 .execute(&mut *tx)
                 .await?;
             }
@@ -2454,7 +2458,7 @@ impl OrderStore for PgOrderStore {
                         WHERE id = ANY($1)
                           AND status = 0
                           AND COALESCE(balance_amount, 0) = 0
-                        RETURNING trade_no, coupon_id
+                        RETURNING trade_no, CASE WHEN coupon_use_reserved IS TRUE AND paid_at IS NULL THEN coupon_id END AS coupon_id
                     ),
                     restored AS (
                         UPDATE v2_coupon c

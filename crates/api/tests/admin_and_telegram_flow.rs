@@ -5019,6 +5019,7 @@ async fn machine_nodes_changed_pushes_sync_nodes_to_connected_machine() {
     }
 
     let base_req = ServerSaveRequest {
+        relay_port: None,
         id: None,
         server_type: "vless".to_string(),
         code: None,

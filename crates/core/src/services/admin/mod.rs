@@ -122,7 +122,7 @@ fn find_mail_template_meta(name: &str) -> Option<&'static MailTemplateMeta> {
     MAIL_TEMPLATES_META.iter().find(|m| m.name == name)
 }
 
-fn default_mail_subject(app_name: &str, name: &str) -> String {
+pub fn default_mail_subject(app_name: &str, name: &str) -> String {
     match name {
         "verify" => format!("{app_name} - 邮箱验证码"),
         "notify" => format!("{app_name} - 站点通知"),
@@ -133,7 +133,7 @@ fn default_mail_subject(app_name: &str, name: &str) -> String {
     }
 }
 
-fn default_mail_content(name: &str) -> String {
+pub fn default_mail_content(name: &str) -> String {
     let (title, body) = match name {
         "verify" => (
             "邮箱验证码",
@@ -1524,6 +1524,15 @@ impl AdminService {
         req: &MailTemplateTestRequest,
         fallback_email: &str,
     ) -> AppResult<bool> {
+        self.test_saved_mail_template(req, fallback_email, None)
+            .await
+    }
+    pub async fn test_saved_mail_template(
+        &self,
+        req: &MailTemplateTestRequest,
+        fallback_email: &str,
+        variant: Option<Option<crate::services::mail::CustomMailTemplate>>,
+    ) -> AppResult<bool> {
         if find_mail_template_meta(&req.name).is_none() {
             return Err(AppError::NotFound("模板不存在".to_string()));
         }
@@ -1569,12 +1578,15 @@ impl AdminService {
 
         let err = self
             .mail
-            .send_email(SendMailRequest {
-                email: target_email.to_string(),
-                subject,
-                template_name: req.name.clone(),
-                template_vars: vars,
-            })
+            .send_selected(
+                variant,
+                SendMailRequest {
+                    email: target_email.to_string(),
+                    subject,
+                    template_name: req.name.clone(),
+                    template_vars: vars,
+                },
+            )
             .await?;
 
         if let Some(msg) = err {
@@ -2381,7 +2393,37 @@ impl AdminService {
         if req.matches.is_empty() {
             return Err(AppError::validation("匹配值不能为空"));
         }
-        if !matches!(req.action.as_str(), "block" | "direct" | "dns" | "proxy") {
+        if req.matches.iter().all(|m| m.trim().is_empty()) {
+            return Err(AppError::validation("匹配值不能为空"));
+        }
+        if matches!(req.action.as_str(), "proxy" | "dns")
+            && req
+                .action_value
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+        {
+            return Err(AppError::validation("缺少动作参数"));
+        }
+        let mut normalized = req.clone();
+        if matches!(req.action.as_str(), "proxy_node" | "proxy_relay") {
+            if req.exit_node_id.unwrap_or(0) <= 0
+                || (req.action == "proxy_node" && req.exit_user_id.unwrap_or(0) <= 0)
+            {
+                return Err(AppError::validation("缺少出口或专用账号"));
+            }
+            normalized.action_value = None;
+            if req.action == "proxy_relay" {
+                normalized.exit_user_id = None;
+            }
+        } else {
+            normalized.exit_node_id = None;
+            normalized.exit_user_id = None;
+        }
+        let req = &normalized;
+        if !matches!(
+            req.action.as_str(),
+            "block" | "direct" | "dns" | "proxy" | "proxy_node" | "proxy_relay"
+        ) {
             return Err(AppError::validation("动作类型参数有误"));
         }
         let ok = self.store.save_server_route(req).await?;
@@ -2592,6 +2634,7 @@ impl AdminService {
         };
 
         let spec = NormalizedServerSave {
+            relay_port: req.relay_port,
             id: req.id,
             server_type: server_type.as_str().to_string(),
             code: req.code.clone().filter(|c| !c.trim().is_empty()),

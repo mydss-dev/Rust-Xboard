@@ -506,6 +506,13 @@ impl MailService {
 
     /// Renders template variables safely, sends HTML mail, and logs result to `v2_mail_log`.
     pub async fn send_email(&self, req: SendMailRequest) -> AppResult<Option<String>> {
+        self.send_selected(None, req).await
+    }
+    pub async fn send_selected(
+        &self,
+        variant: Option<Option<CustomMailTemplate>>,
+        req: SendMailRequest,
+    ) -> AppResult<Option<String>> {
         let mut safe_vars = HashMap::with_capacity(req.template_vars.len());
         for (k, v) in &req.template_vars {
             // `content` is the admin-authored HTML body channel (mass
@@ -519,27 +526,30 @@ impl MailService {
             }
         }
 
-        let (final_subject, html_body, logged_tpl_name) =
-            match self.store.get_custom_template(&req.template_name).await? {
-                Some(custom) => {
-                    let rendered_subj = render_placeholders(&custom.subject, &safe_vars);
-                    let subj = if rendered_subj.trim().is_empty() {
-                        req.subject.clone()
-                    } else {
-                        rendered_subj
-                    };
-                    let body = render_placeholders(&custom.content, &safe_vars);
-                    (subj, body, format!("db:{}", req.template_name))
-                }
-                None => {
-                    let body = render_default_template(&req.template_name, &safe_vars);
-                    (
-                        req.subject.clone(),
-                        body,
-                        format!("mail.default.{}", req.template_name),
-                    )
-                }
-            };
+        let (final_subject, html_body, logged_tpl_name) = match if let Some(selected) = variant {
+            selected
+        } else {
+            self.store.get_custom_template(&req.template_name).await?
+        } {
+            Some(custom) => {
+                let rendered_subj = render_placeholders(&custom.subject, &safe_vars);
+                let subj = if rendered_subj.trim().is_empty() {
+                    req.subject.clone()
+                } else {
+                    rendered_subj
+                };
+                let body = render_placeholders(&custom.content, &safe_vars);
+                (subj, body, format!("db:{}", req.template_name))
+            }
+            None => {
+                let body = render_default_template(&req.template_name, &safe_vars);
+                (
+                    req.subject.clone(),
+                    body,
+                    format!("mail.default.{}", req.template_name),
+                )
+            }
+        };
 
         let send_err = match self
             .transport

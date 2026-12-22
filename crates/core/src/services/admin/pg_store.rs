@@ -2066,7 +2066,7 @@ impl AdminStore for PgRedisAdminStore {
                 let res = sqlx::query(
                     r#"
                     UPDATE v2_server_route
-                    SET remarks = $1, match = $2, action = $3, action_value = $4, updated_at = NOW()
+                    SET remarks = $1, match = $2, action = $3, action_value = $4, exit_node_id=$6, exit_user_id=$7, updated_at = NOW()
                     WHERE id = $5
                     "#,
                 )
@@ -2074,7 +2074,7 @@ impl AdminStore for PgRedisAdminStore {
                 .bind(Json(&filtered_matches))
                 .bind(&r.action)
                 .bind(&r.action_value)
-                .bind(rid)
+                .bind(rid).bind(r.exit_node_id).bind(r.exit_user_id)
                 .execute(&self.db)
                 .await?;
                 if res.rows_affected() == 0 {
@@ -2083,14 +2083,14 @@ impl AdminStore for PgRedisAdminStore {
             } else {
                 sqlx::query(
                     r#"
-                    INSERT INTO v2_server_route (remarks, match, action, action_value, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, NOW(), NOW())
+                    INSERT INTO v2_server_route (remarks, match, action, action_value, exit_node_id, exit_user_id, created_at, updated_at)
+                    VALUES ($1, $2, $3, $4, $5, $6, NOW(), NOW())
                     "#,
                 )
                 .bind(&r.remarks)
                 .bind(Json(&filtered_matches))
                 .bind(&r.action)
-                .bind(&r.action_value)
+                .bind(&r.action_value).bind(r.exit_node_id).bind(r.exit_user_id)
                 .execute(&self.db)
                 .await?;
             }
@@ -2173,7 +2173,7 @@ impl AdminStore for PgRedisAdminStore {
                         rate_time_enable = $9, rate_time_ranges = $10, transfer_enable = $11,
                         tags = $12, excludes = $13, ips = $14, host = $15, port = $16,
                         server_port = $17, protocol_settings = $18, custom_outbounds = $19,
-                        custom_routes = $20, cert_config = $21, show = $22, enabled = $23,
+                        custom_routes = $20, cert_config = $21, show = $22, enabled = $23, relay_port=CASE WHEN $25 THEN $26 ELSE relay_port END,
                         config_version = config_version + 1,
                         updated_at = NOW()
                     WHERE id = $24
@@ -2202,7 +2202,7 @@ impl AdminStore for PgRedisAdminStore {
                 .bind(s.cert_config.map(Json))
                 .bind(s.show)
                 .bind(s.enabled)
-                .bind(id)
+                .bind(id).bind(s.relay_port.is_some()).bind(s.relay_port.flatten())
                 .execute(&self.db)
                 .await?;
                 if res.rows_affected() == 0 {
@@ -2215,12 +2215,12 @@ impl AdminStore for PgRedisAdminStore {
                         "type", code, parent_id, machine_id, group_ids, route_ids, name,
                         rate_bps, rate_time_enable, rate_time_ranges, transfer_enable,
                         tags, excludes, ips, host, port, server_port, protocol_settings,
-                        custom_outbounds, custom_routes, cert_config, show, enabled,
+                        custom_outbounds, custom_routes, cert_config, show, enabled, relay_port,
                         created_at, updated_at
                     )
                     VALUES (
                         $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
-                        $15, $16, $17, $18, $19, $20, $21, $22, $23, NOW(), NOW()
+                        $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, NOW(), NOW()
                     )
                     "#,
                 )
@@ -2247,6 +2247,7 @@ impl AdminStore for PgRedisAdminStore {
                 .bind(s.cert_config.map(Json))
                 .bind(s.show)
                 .bind(s.enabled)
+                .bind(s.relay_port.flatten())
                 .execute(&self.db)
                 .await?;
             }

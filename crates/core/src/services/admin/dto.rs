@@ -894,6 +894,8 @@ pub struct ServerRouteDto {
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ServerRouteSaveRequest {
+    pub exit_node_id: Option<i64>,
+    pub exit_user_id: Option<i64>,
     pub id: Option<i64>,
     pub remarks: String,
     #[serde(rename = "match")]
@@ -963,6 +965,8 @@ pub struct AdminServerDto {
 
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct ServerSaveRequest {
+    #[serde(default, deserialize_with = "explicit_port")]
+    pub relay_port: Option<Option<i32>>,
     pub id: Option<i64>,
     #[serde(rename = "type")]
     pub server_type: String,
@@ -998,6 +1002,7 @@ pub struct ServerSaveRequest {
 
 #[derive(Debug, Clone)]
 pub struct NormalizedServerSave {
+    pub relay_port: Option<Option<i32>>,
     pub id: Option<i64>,
     pub server_type: String,
     pub code: Option<String>,
@@ -2145,4 +2150,8 @@ mod tests {
         assert_eq!(req.speed_limit, None);
         assert_eq!(req.device_limit, None);
     }
+}
+
+fn explicit_port<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D::Error> {
+    Option::<i32>::deserialize(d).map(Some)
 }
