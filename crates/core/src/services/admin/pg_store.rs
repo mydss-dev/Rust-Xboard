@@ -2056,6 +2056,15 @@ impl AdminStore for PgRedisAdminStore {
     fn save_server_route(&self, req: &ServerRouteSaveRequest) -> BoxFuture<'_, AppResult<bool>> {
         let r = req.clone();
         Box::pin(async move {
+            if r.action == "proxy_node" {
+                crate::services::managed_routes::outbound(
+                    &self.db,
+                    r.exit_node_id.unwrap_or_default(),
+                    r.exit_user_id.unwrap_or_default(),
+                )
+                .await?;
+            }
+            if r.action=="proxy_relay" && !sqlx::query_scalar::<_,bool>("SELECT EXISTS(SELECT FROM v2_server s JOIN v2_server_machine m ON m.id=s.machine_id WHERE s.id=$1 AND s.enabled AND s.relay_port IS NOT NULL AND m.is_active)").bind(r.exit_node_id).fetch_one(&self.db).await?{return Err(AppError::validation("无效中继出口"))}
             let filtered_matches: Vec<String> = r
                 .matches
                 .into_iter()

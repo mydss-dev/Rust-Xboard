@@ -297,7 +297,7 @@ pub(super) async fn run(s: &AppState, kind: &str, op: &str, q: Value) -> AppResu
 }
 
 #[utoipa::path(get,path="/api/v2/{secure_path}/mail/template/catalogue",tag="AdminConfig",security(("bearer_auth"=[])),responses((status=200,description="Template library")))]
-async fn mail_list(State(s): State<AppState>, AdminUser(_): AdminUser) -> Reply {
+async fn mail_list(State(s): State<AppState>, AdminUser(_admin): AdminUser) -> Reply {
     Ok(ApiEnvelope::success(
         run(&s, "mail", "list", Value::Null).await?,
     ))
@@ -306,7 +306,7 @@ async fn mail_list(State(s): State<AppState>, AdminUser(_): AdminUser) -> Reply 
 #[utoipa::path(get,path="/api/v2/{secure_path}/mail/template/variant",tag="AdminConfig",security(("bearer_auth"=[])),responses((status=200,description="Template library")))]
 async fn mail_get(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Reply {
     Ok(ApiEnvelope::success(
@@ -317,7 +317,7 @@ async fn mail_get(
 #[utoipa::path(post,path="/api/v2/{secure_path}/mail/template/activate",tag="AdminConfig",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Template library")))]
 async fn mail_activate(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(q): FlexibleBody<Value>,
 ) -> Reply {
     Ok(ApiEnvelope::success(
@@ -328,7 +328,7 @@ async fn mail_activate(
 #[utoipa::path(post,path="/api/v2/{secure_path}/mail/template/drop",tag="AdminConfig",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Template library")))]
 async fn mail_drop(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(q): FlexibleBody<Value>,
 ) -> Reply {
     Ok(ApiEnvelope::success(
@@ -337,7 +337,7 @@ async fn mail_drop(
 }
 
 #[utoipa::path(get,path="/api/v2/{secure_path}/subscription/template/list",tag="AdminConfig",security(("bearer_auth"=[])),responses((status=200,description="Template library")))]
-async fn subscription_list(State(s): State<AppState>, AdminUser(_): AdminUser) -> Reply {
+async fn subscription_list(State(s): State<AppState>, AdminUser(_admin): AdminUser) -> Reply {
     Ok(ApiEnvelope::success(
         run(&s, SUB, "list", Value::Null).await?,
     ))
@@ -346,7 +346,7 @@ async fn subscription_list(State(s): State<AppState>, AdminUser(_): AdminUser) -
 #[utoipa::path(get,path="/api/v2/{secure_path}/subscription/template/get",tag="AdminConfig",security(("bearer_auth"=[])),responses((status=200,description="Template library")))]
 async fn subscription_get(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     Query(q): Query<std::collections::HashMap<String, String>>,
 ) -> Reply {
     Ok(ApiEnvelope::success(run(&s, SUB, "get", json!(q)).await?))
@@ -355,7 +355,7 @@ async fn subscription_get(
 #[utoipa::path(post,path="/api/v2/{secure_path}/subscription/template/save",tag="AdminConfig",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Template library")))]
 async fn subscription_save(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(q): FlexibleBody<Value>,
 ) -> Reply {
     Ok(ApiEnvelope::success(run(&s, SUB, "save", json!(q)).await?))
@@ -364,7 +364,7 @@ async fn subscription_save(
 #[utoipa::path(post,path="/api/v2/{secure_path}/subscription/template/activate",tag="AdminConfig",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Template library")))]
 async fn subscription_activate(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(q): FlexibleBody<Value>,
 ) -> Reply {
     Ok(ApiEnvelope::success(
@@ -375,7 +375,7 @@ async fn subscription_activate(
 #[utoipa::path(post,path="/api/v2/{secure_path}/subscription/template/drop",tag="AdminConfig",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Template library")))]
 async fn subscription_drop(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(q): FlexibleBody<Value>,
 ) -> Reply {
     Ok(ApiEnvelope::success(run(&s, SUB, "drop", json!(q)).await?))

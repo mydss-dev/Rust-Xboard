@@ -1135,6 +1135,18 @@ async fn v2_report(
     if let Some(ref metrics) = payload.metrics
         && !metrics.is_empty()
     {
+        if let Some(core) = &state.core
+            && auth_node.machine.is_some()
+        {
+            let interval = core.settings.get_i64("server_push_interval", 60).await?;
+            super::relay::readiness(
+                &core.db,
+                &auth_node,
+                metrics.get("identity_relay").unwrap_or(&Value::Null),
+                interval.saturating_mul(3),
+            )
+            .await?;
+        }
         svc.update_metrics(node, metrics).await?;
     }
 
@@ -1367,6 +1379,21 @@ async fn upgrade_step<const CLAIM: bool>(
     Ok(Json(transition(db(&s)?, id, &token, action).await?).into_response())
 }
 
+async fn relay_request<const KIND: u8>(
+    State(state): State<AppState>,
+    Query(query): Query<NodeAuthQuery>,
+    body: Bytes,
+) -> ApiResult<Response> {
+    let query = merge_node_auth_from_body(query, &body);
+    let auth = state.auth.verify_node_v2(&query, false).await?;
+    let data = if body.is_empty() {
+        Value::Null
+    } else {
+        serde_json::from_slice(&body).map_err(|_| AppError::validation("无效中继请求"))?
+    };
+    let res = super::relay::run(super::upgrade::db(&state)?, &auth, KIND, data).await?;
+    Ok(Json(res).into_response())
+}
 /// Builds all V1 (`/api/v1/server/*`) and V2 (`/api/v2/server/*`) node & machine routes.
 pub fn server_router() -> Router<AppState> {
     Router::new()
@@ -1404,6 +1431,11 @@ pub fn server_router() -> Router<AppState> {
             get(v2_handshake).post(v2_handshake),
         )
         .route("/api/v2/server/report", post(v2_report))
+        .route("/api/v2/server/relay-profile", post(relay_request::<0>))
+        .route("/api/v2/server/relay-certificate", post(relay_request::<1>))
+        .route("/api/v2/server/relay-users", post(relay_request::<2>))
+        .route("/api/v2/server/relay-usage", post(relay_request::<3>))
+        .route("/api/v2/server/relay-user-usage", post(relay_request::<4>))
         .route("/api/v2/server/config", get(v2_config))
         .route("/api/v2/server/user", get(v2_user))
         .route("/api/v2/server/push", post(v2_push))

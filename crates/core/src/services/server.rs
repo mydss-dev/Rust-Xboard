@@ -907,6 +907,9 @@ pub struct UserTrafficDelta {
 }
 
 pub trait ServerNodeStore: Send + Sync {
+    fn route_pool(&self) -> Option<&PgPool> {
+        None
+    }
     fn find_server_by_id(&self, node_id: i64) -> BoxFuture<'_, AppResult<Option<Server>>>;
 
     /// Batch-loads servers by IDs (used to scope WS device sync broadcasts without N+1 queries).
@@ -1251,6 +1254,9 @@ impl PgRedisServerNodeStore {
 }
 
 impl ServerNodeStore for PgRedisServerNodeStore {
+    fn route_pool(&self) -> Option<&PgPool> {
+        Some(&self.db)
+    }
     fn find_server_by_id(&self, node_id: i64) -> BoxFuture<'_, AppResult<Option<Server>>> {
         Box::pin(async move {
             let srv: Option<Server> = sqlx::query_as("SELECT * FROM v2_server WHERE id = $1")
@@ -2141,7 +2147,9 @@ impl ServerNodeService {
     /// Builds raw node config (`sync.config` payload without HTTP `base_config`).
     pub async fn build_raw_node_config(&self, node: &Server) -> AppResult<Map<String, Value>> {
         let routes = self.store.fetch_routes(&node.route_ids.0).await?;
-        Ok(build_node_config_json(node, &routes))
+        let mut cfg = build_node_config_json(node, &routes);
+        super::managed_routes::expand(self.store.route_pool(), node.id, &mut cfg).await?;
+        Ok(cfg)
     }
 
     /// Builds HTTP `GET /UniProxy/config` response including `base_config`.
@@ -2178,6 +2186,21 @@ impl ServerNodeService {
     ) -> AppResult<Arc<CachedJsonPayload>> {
         let push_interval = self.settings.get_i64("server_push_interval", 60).await?;
         let pull_interval = self.settings.get_i64("server_pull_interval", 60).await?;
+        // Managed account permissions and relay readiness can expire independently of config_version.
+        if !node.route_ids.0.is_empty() && self.store.route_pool().is_some() {
+            let routes = self.store.fetch_routes(&node.route_ids.0).await?;
+            let mut cfg = build_node_config_json_with_format(node, &routes, reality_dest_format);
+            super::managed_routes::expand(self.store.route_pool(), node.id, &mut cfg).await?;
+            cfg.insert(
+                "base_config".into(),
+                json!({"push_interval":push_interval,"pull_interval":pull_interval}),
+            );
+            let bytes = serde_json::to_vec(&cfg).map_err(|e| AppError::Internal(e.into()))?;
+            return Ok(Arc::new(CachedJsonPayload {
+                sha1_hex: hex::encode(Sha1::digest(&bytes)),
+                bytes,
+            }));
+        }
         let cache_key: NodeConfigCacheKey = (
             self.registry.config_cache_epoch(),
             node.id,

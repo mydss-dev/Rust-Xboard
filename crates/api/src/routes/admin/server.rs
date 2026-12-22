@@ -761,7 +761,7 @@ async fn enrich(
     Ok(items)
 }
 #[utoipa::path(get,path="/api/v2/{secure_path}/server/machine/latest-release",tag="AdminServer",security(("bearer_auth"=[])),responses((status=200,description="Stable release")))]
-async fn latest_release(AdminUser(_): AdminUser) -> ApiResult<Json<ApiEnvelope<Value>>> {
+async fn latest_release(AdminUser(_admin): AdminUser) -> ApiResult<Json<ApiEnvelope<Value>>> {
     Ok(ApiEnvelope::success(
         json!({"version":upgrade::latest().await?}),
     ))
@@ -769,7 +769,7 @@ async fn latest_release(AdminUser(_): AdminUser) -> ApiResult<Json<ApiEnvelope<V
 #[utoipa::path(post,path="/api/v2/{secure_path}/server/machine/upgrade",tag="AdminServer",security(("bearer_auth"=[])),request_body=Value,responses((status=200,description="Queue upgrade")))]
 async fn machine_upgrade(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
     FlexibleBody(v): FlexibleBody<Value>,
 ) -> ApiResult<Json<ApiEnvelope<Value>>> {
     let id = v["id"]
@@ -783,7 +783,7 @@ async fn machine_upgrade(
 #[utoipa::path(get,path="/api/v2/{secure_path}/server/route/relayExits",tag="AdminServer",security(("bearer_auth"=[])),responses((status=200,description="Eligible exits")))]
 async fn relay_exits(
     State(s): State<AppState>,
-    AdminUser(_): AdminUser,
+    AdminUser(_admin): AdminUser,
 ) -> ApiResult<Json<ApiEnvelope<Vec<Value>>>> {
     let rows=sqlx::query_scalar::<_,Value>("SELECT jsonb_build_object('id',s.id,'name',s.name) FROM v2_server s JOIN v2_server_machine m ON m.id=s.machine_id WHERE s.enabled AND m.is_active AND s.relay_port IS NOT NULL ORDER BY s.id").fetch_all(upgrade::db(&s)?).await.map_err(AppError::from)?;
     Ok(ApiEnvelope::success(rows))
