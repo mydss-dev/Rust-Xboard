@@ -29,6 +29,9 @@ name = "xboard-cli"
 path = "src/bin/xboard-cli.rs"
 
 [dependencies]
+openssl = "0.10"
+sha2.workspace = true
+serde-saphyr.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 chrono.workspace = true
