@@ -84,7 +84,7 @@ LimitNOFILE=65535
 # ReadWritePaths below. The API itself only writes data/ (themes, staged
 # updates, update state) and bin/ (the self-update binary swap) — but the
 # detached updater runs as the API's child in the SAME sandbox, and its
-# atomic swap also replaces web-user/dist, web-admin/dist and migrations/,
+# atomic swap also replaces frontend/user/dist, frontend/admin/dist and migrations/,
 # so those three must be writable too: with only data/ + bin/ writable,
 # every host `update apply` fails at the web-dist swap step (binaries
 # already swapped, then automatic rollback). The install root itself must
@@ -96,7 +96,7 @@ LimitNOFILE=65535
 # accepted, because the updater is part of the trusted install.
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/xboard-rust /opt/xboard-rust/data /opt/xboard-rust/bin /opt/xboard-rust/web-user /opt/xboard-rust/web-admin /opt/xboard-rust/migrations
+ReadWritePaths=/opt/xboard-rust /opt/xboard-rust/data /opt/xboard-rust/bin /opt/xboard-rust/frontend/user /opt/xboard-rust/frontend/admin /opt/xboard-rust/migrations
 PrivateTmp=true
 ProtectHome=true
 PrivateDevices=true

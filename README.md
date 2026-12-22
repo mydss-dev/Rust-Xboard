@@ -185,7 +185,7 @@ flowchart TB
 本面板保持**零内置代理内核**架构，可直接对接任意外部 **Xray-core v26.11.9** 节点程序：
 
 1. **服务端严格合规**：后台校验 `finalmask` 与 XHTTP `extra` 必须为合法 JSON 对象（拒绝数组与冲突的 `extra.headers.Host`），`custom_outbounds`/`custom_routes` 必须为 JSON 数组；下发 UniProxy 配置时自动将 VLESS 客户端流控 `xtls-rprx-vision-udp443` 规范化为服务端接受的 `xtls-rprx-vision`，且在 `tls = 0` 时屏蔽已保留的非活动 TLS/REALITY 字段。
-2. **后台无损编辑**：管理端 [NodeFormDrawer.tsx](web-admin/src/components/nodes/NodeFormDrawer.tsx) 在切换 TLS/REALITY 模式时完整保留非活动配置与未知扩展字段；清空伪装域名（Host）时同步清理旧 `headers.Host` 且保留其他自定义 Header。
+2. **后台无损编辑**：管理端 [节点管理](frontend/admin/src/features/nodes.tsx) 在切换 TLS/REALITY 模式时完整保留非活动配置与未知扩展字段；清空伪装域名（Host）时同步清理旧 `headers.Host` 且保留其他自定义 Header。
 3. **现成节点端补丁**：由于上游现成 `Xboard-Node v1.13` 尚未透传顶层 `finalmask` 与 REALITY `mldsa65Seed`，仓库随附可直接应用的补丁文件 [docs/patches/xboard-node-v1.13-xray-v26.patch](docs/patches/xboard-node-v1.13-xray-v26.patch)：
 
 ```bash
@@ -354,7 +354,7 @@ xboard-cli migrate-from-v2b --input bundle
 | `HEAVY_QUERY_MAX_CONCURRENCY` | 否 | `8` (`pool/4`) | 后台与订阅重查询共享并发上限 |
 | `PASSWORD_HASH_MAX_CONCURRENCY` | 否 | CPU 核数 (`2..=16`) | Argon2id / Bcrypt `spawn_blocking` 并发信号量上限 |
 | `TRAFFIC_DEDUP_RETENTION_HOURS` | 否 | `24` | `v2_traffic_report_dedup` 幂等键保留小时数（`1..=168`） |
-| `WEB_USER_DIST` / `WEB_ADMIN_DIST` | 否 | `./web-user/dist` 等 | 双端前端静态产物目录路径 |
+| `WEB_USER_DIST` / `WEB_ADMIN_DIST` | 否 | `./frontend/user/dist` 等 | 双端前端静态产物目录路径 |
 | `RUST_LOG` | 否 | `info,xboard_core=info,xboard_api=info` | 结构化日志过滤级别 |
 | `UPDATE_REPO` | 否 | 空 | 自更新的 GitHub 仓库 `owner/repo`（空 = 未配置、拒绝更新） |
 | `UPDATE_SIGNING_PUBLIC_KEY` | 否 | 编译内公钥 | Ed25519 签名公钥覆盖（64 位十六进制；填错验证失败关闭） |
@@ -388,8 +388,8 @@ Rust-Xboard/
 ├── migrations/          # SQLx 渐进式迁移（000001 初始化 ~ 000009 队列索引、去重与一致性加固）
 ├── deploy/postgres/     # 01-init-roles.sh（最小权限双角色初始化 + 自动启用 pgvector）
 ├── rules/               # 编译期嵌入的客户端默认分流规则模板
-├── web-user/            # React 19 + Vite + Tailwind v4 + TanStack 用户端（8 语言含 RTL）
-├── web-admin/           # React 19 + Vite + Tailwind v4 + TanStack + Recharts 管理后台
+├── frontend/user/            # React 19 + Vite + Tailwind v4 + TanStack 用户端
+├── frontend/admin/           # React 19 + Vite + Tailwind v4 + TanStack + Recharts 管理后台
 ├── docs/
 │   ├── BENCHMARK.md     # Rust 重写性能提升对比与本地 PostgreSQL 18 吞吐量实测报告
 │   ├── REWRITE_SPEC.md  # 架构设计规范与核心契约
@@ -409,7 +409,7 @@ Rust-Xboard/
 
 | 工作流 | 文件路径 | 触发方式 | 产出内容 |
 | :--- | :--- | :--- | :--- |
-| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | `cargo clippy -- -D warnings` + 全工作区测试 + `web-user` & `web-admin` 类型检查与构建 |
+| **CI** | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Push / PR (`main`)、手动触发 | `cargo clippy -- -D warnings` + 全工作区测试 + `frontend/user` & `frontend/admin` 类型检查与构建 |
 | **Release** | [.github/workflows/release.yml](.github/workflows/release.yml) | Push `v*` tag、手动触发 | 自动发布 GitHub Release，附带双架构预编译压缩包、`SHA256SUMS.txt` 与 Ed25519 签名 `SHA256SUMS.txt.sig` |
 
 ```bash
@@ -425,7 +425,7 @@ git push origin v0.3.0
 ### 环境要求
 
 - **Rust**：`1.88+`（Cargo Workspace 使用 Edition 2024）
-- **Node.js**：`22+` 与 **pnpm** `12`
+- **Node.js**：`24+` 与 **npm**
 - **PostgreSQL**：`16+` / `17` / `18`
 - **Redis**：`7+`（可选，用于高并发读缓存扩展）
 
@@ -448,11 +448,10 @@ cargo build --release
 ### 前端开发与构建
 
 ```bash
-# 用户端 (web-user)
-cd web-user && pnpm install && pnpm run gen:api && pnpm run typecheck && pnpm run build
-
-# 管理后台 (web-admin)
-cd ../web-admin && pnpm install && pnpm run gen:api && pnpm run typecheck && pnpm run build
+# 用户端和管理端
+for app in frontend/user frontend/admin; do
+  (cd "$app" && npm ci --ignore-scripts && npm run build) || exit 1
+done
 ```
 
 ---

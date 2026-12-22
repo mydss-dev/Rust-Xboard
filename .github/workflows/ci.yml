@@ -55,36 +55,26 @@ jobs:
       fail-fast: false
       matrix:
         app:
-          - web-user
-          - web-admin
+          - frontend/user
+          - frontend/admin
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
-          cache: pnpm
-          cache-dependency-path: ${{ matrix.app }}/pnpm-lock.yaml
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
 
-      - name: Install dependencies
+      - name: Build and test
         working-directory: ${{ matrix.app }}
-        run: pnpm install --frozen-lockfile
-
-      - name: Generate OpenAPI types
-        working-directory: ${{ matrix.app }}
-        run: pnpm run gen:api
-
-      - name: Typecheck
-        working-directory: ${{ matrix.app }}
-        run: pnpm run typecheck
-
-      - name: Build production bundle
-        working-directory: ${{ matrix.app }}
-        run: pnpm build
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+          if [ "${{ matrix.app }}" = frontend/admin ]; then
+            npm test
+          else
+            node --test scripts/*.test.mjs
+          fi

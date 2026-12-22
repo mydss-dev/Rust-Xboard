@@ -358,9 +358,33 @@ async fn check_web(s: &AppState) {
         } else {
             assert!(!result["data"].as_array().unwrap().is_empty(), "{path}");
         }
-        // Only replay synthetic fixtures in CI, never persist live credentials.
-        if std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true") {
-            println!("XB_WEB_FIXTURE {path} {result}");
-        }
+    }
+
+    if std::env::var("XB_BROWSER").as_deref() == Ok("1") {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let origin = format!("http://{}", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        let status = tokio::task::spawn_blocking(move || {
+            std::process::Command::new("python3")
+                .arg(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../frontend/smoke.py"
+                ))
+                .env("XB_TEST_ORIGIN", origin)
+                .env("XB_TEST_PASSWORD", password)
+                .status()
+                .unwrap()
+        })
+        .await
+        .unwrap();
+        server.abort();
+        assert!(status.success(), "browser flow failed");
     }
 }

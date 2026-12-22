@@ -3,7 +3,7 @@
 //! A theme is a validated zip package (`config.json` manifest + optional
 //! `theme.css` + allowlisted `assets/`), stored under a theme directory and
 //! selected globally via the `frontend_theme` setting. The built-in `Xboard`
-//! theme is compiled into `web-user/dist` and is never deletable.
+//! theme is compiled into `frontend/user/dist` and is never deletable.
 //!
 //! # Security model (read before touching this file)
 //!
@@ -107,7 +107,7 @@ pub const MAX_THEME_ENTRIES: usize = 1000;
 /// `config.json` size cap — a manifest is small by definition.
 pub const MAX_THEME_MANIFEST_BYTES: u64 = 1024 * 1024;
 
-/// Built-in theme: compiled into `web-user/dist`, never deletable, never
+/// Built-in theme: compiled into `frontend/user/dist`, never deletable, never
 /// shadowable by an upload.
 pub const BUILTIN_THEME_NAME: &str = "Xboard";
 pub const BUILTIN_THEME_VERSION: &str = "2.0.0-rust";

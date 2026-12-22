@@ -6,13 +6,13 @@
 # version): builds from source and installs a systemd service.
 #
 # What it does (idempotent — safe to re-run for upgrades):
-#   1. Checks the toolchain (cargo >= 1.85, node >= 22, pnpm, openssl).
+#   1. Checks the toolchain (cargo >= 1.85, node >= 24.0.0, npm, openssl).
 #      Network is used ONLY for the crates.io / npm registries (cargo and
-#      pnpm). No package-manager installs, no downloads of the repo, no
+#      npm). No package-manager installs, no downloads of the repo, no
 #      pushes anywhere.
 #   2. Creates the xboard system user and /opt/xboard-rust layout.
 #   3. Builds the backend (cargo --release --locked) and both frontends
-#      (pnpm install --frozen-lockfile + gen:api + build).
+#      (npm ci --ignore-scripts + build).
 #   4. Copies binaries, web dists, migrations/ and rules/ into place.
 #   5. Generates /opt/xboard-rust/.env from deploy/host/env.example on
 #      first run (JWT_SECRET + DB passwords generated, NEVER printed);
@@ -183,22 +183,15 @@ check_toolchain() {
   version_ge "$cargo_ver" "1.85" || die "cargo 版本过低: ${cargo_ver} (需要 >= 1.85, workspace edition 2024)。"
   ok "cargo ${cargo_ver}"
 
-  # Frontend: Dockerfile uses node:22; require >= 22.
-  command -v node >/dev/null 2>&1 || die "未找到 node (需要 >= 22 才能构建前端)。请先安装 Node.js 22+。"
+  # Frontend: Shadcn Admin uses Node.js 24; require >= 24.0.0.
+  command -v node >/dev/null 2>&1 || die "未找到 node (需要 >= 24.0.0 才能构建前端)。请先安装 Node.js 24+。"
   local node_ver
   node_ver="$(node --version | sed 's/^v//')"
-  version_ge "$node_ver" "22" || die "node 版本过低: ${node_ver} (需要 >= 22)。"
+  version_ge "$node_ver" "24.0.0" || die "node 版本过低: ${node_ver} (需要 >= 24.0.0)。"
   ok "node ${node_ver}"
 
-  # pnpm: install from the npm registry when missing (the only network
-  # fetch this script does besides the crates/npm registries used by the
-  # builds themselves). Dockerfile pins pnpm@12.
-  if ! command -v pnpm >/dev/null 2>&1; then
-    command -v npm >/dev/null 2>&1 || die "未找到 pnpm 且无 npm 可用于安装。请先安装 pnpm 12 (npm install -g pnpm@12)。"
-    info "未找到 pnpm, 正在通过 npm 安装 pnpm@12..."
-    npm install -g pnpm@12 || die "pnpm 安装失败。"
-  fi
-  ok "pnpm $(pnpm --version)"
+  command -v npm >/dev/null 2>&1 || die "未找到 npm，请先安装 Node.js 和 npm。"
+  ok "npm $(npm --version)"
 
   command -v openssl >/dev/null 2>&1 || die "未找到 openssl (用于生成密钥)。"
   command -v curl >/dev/null 2>&1 || die "未找到 curl (用于健康检查)。"
@@ -249,12 +242,12 @@ create_user_and_layout() {
 
   # run/ is kept for non-systemd (direct) runs; the systemd unit uses
   # RuntimeDirectory /run/xboard-rust for the pidfile instead.
-  mkdir -p "${INSTALL_DIR}/bin" "${INSTALL_DIR}/web-user/dist" \
-    "${INSTALL_DIR}/web-admin/dist" "${INSTALL_DIR}/migrations" \
+  mkdir -p "${INSTALL_DIR}/bin" "${INSTALL_DIR}/frontend/user/dist" \
+    "${INSTALL_DIR}/frontend/admin/dist" "${INSTALL_DIR}/migrations" \
     "${INSTALL_DIR}/rules" "${INSTALL_DIR}/data/themes" \
     "${INSTALL_DIR}/data/updates" "${INSTALL_DIR}/run"
   chmod 0755 "${INSTALL_DIR}" "${INSTALL_DIR}/bin" \
-    "${INSTALL_DIR}/web-user" "${INSTALL_DIR}/web-admin" \
+    "${INSTALL_DIR}/frontend/user" "${INSTALL_DIR}/frontend/admin" \
     "${INSTALL_DIR}/migrations" "${INSTALL_DIR}/rules" "${INSTALL_DIR}/run"
   chmod 0750 "${INSTALL_DIR}/data" "${INSTALL_DIR}/data/themes" "${INSTALL_DIR}/data/updates"
   chown -R xboard:xboard "${INSTALL_DIR}"
@@ -278,10 +271,9 @@ build_backend() {
 
 build_frontend() {
   local spa
-  for spa in web-user web-admin; do
-    info "正在构建前端 ${spa} (pnpm install + gen:api + build)..."
-    (cd "${SOURCE_DIR}/${spa}" && pnpm install --frozen-lockfile \
-      && pnpm run gen:api && pnpm build)
+  for spa in frontend/user frontend/admin; do
+    info "正在构建前端 ${spa} (npm ci + build)..."
+    (cd "${SOURCE_DIR}/${spa}" && npm ci --ignore-scripts && npm run build)
     # Same pre-compression as the Dockerfile: pre-compressed siblings let
     # the API serve .gz directly instead of compressing per request.
     if command -v gzip >/dev/null 2>&1; then
@@ -302,17 +294,17 @@ copy_artifacts() {
   printf "%s\n" "$version" > "${INSTALL_DIR}/bin/.version"
   chmod 0644 "${INSTALL_DIR}/bin/.version"
 
-  rm -rf "${INSTALL_DIR}/web-user/dist" "${INSTALL_DIR}/web-admin/dist" \
+  rm -rf "${INSTALL_DIR}/frontend/user/dist" "${INSTALL_DIR}/frontend/admin/dist" \
     "${INSTALL_DIR}/migrations" "${INSTALL_DIR}/rules"
-  mkdir -p "${INSTALL_DIR}/web-user/dist" "${INSTALL_DIR}/web-admin/dist" \
+  mkdir -p "${INSTALL_DIR}/frontend/user/dist" "${INSTALL_DIR}/frontend/admin/dist" \
     "${INSTALL_DIR}/migrations" "${INSTALL_DIR}/rules"
-  cp -a "${SOURCE_DIR}/web-user/dist/." "${INSTALL_DIR}/web-user/dist/"
-  cp -a "${SOURCE_DIR}/web-admin/dist/." "${INSTALL_DIR}/web-admin/dist/"
+  cp -a "${SOURCE_DIR}/frontend/user/dist/." "${INSTALL_DIR}/frontend/user/dist/"
+  cp -a "${SOURCE_DIR}/frontend/admin/dist/." "${INSTALL_DIR}/frontend/admin/dist/"
   cp -a "${SOURCE_DIR}/migrations/." "${INSTALL_DIR}/migrations/"
   cp -a "${SOURCE_DIR}/rules/." "${INSTALL_DIR}/rules/"
 
-  chown -R xboard:xboard "${INSTALL_DIR}/bin" "${INSTALL_DIR}/web-user" \
-    "${INSTALL_DIR}/web-admin" "${INSTALL_DIR}/migrations" "${INSTALL_DIR}/rules"
+  chown -R xboard:xboard "${INSTALL_DIR}/bin" "${INSTALL_DIR}/frontend/user" \
+    "${INSTALL_DIR}/frontend/admin" "${INSTALL_DIR}/migrations" "${INSTALL_DIR}/rules"
   chmod 0755 "${INSTALL_DIR}/bin"
   ok "二进制与静态文件已安装 (版本 ${version})"
 }
@@ -349,8 +341,8 @@ generate_or_update_env() {
     # but xboard-cli run from a shell reads this file, so keep them equal.
     upsert_env_var "XBOARD_INSTALL_ROOT" "$INSTALL_DIR" "$env_file"
     upsert_env_var "XBOARD_BIN_DIR" "${INSTALL_DIR}/bin" "$env_file"
-    upsert_env_var "WEB_USER_DIST" "${INSTALL_DIR}/web-user/dist" "$env_file"
-    upsert_env_var "WEB_ADMIN_DIST" "${INSTALL_DIR}/web-admin/dist" "$env_file"
+    upsert_env_var "WEB_USER_DIST" "${INSTALL_DIR}/frontend/user/dist" "$env_file"
+    upsert_env_var "WEB_ADMIN_DIST" "${INSTALL_DIR}/frontend/admin/dist" "$env_file"
     upsert_env_var "THEMES_DIR" "${INSTALL_DIR}/data/themes" "$env_file"
     upsert_env_var "UPDATE_DIR" "${INSTALL_DIR}/data/updates" "$env_file"
     upsert_env_var "XBOARD_PID_FILE" "/run/xboard-rust/xboard-api.pid" "$env_file"

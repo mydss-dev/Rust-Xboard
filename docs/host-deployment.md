@@ -47,10 +47,10 @@ Fedora service names — see `deploy/host/NOTES-postgres-redis.md`).
 - Root (or sudo) for package install, user/unit setup, and the first
   install. Day-to-day the panel runs as the dedicated `xboard` user, not
   root.
-- Outbound network for the first build (crates.io, pnpm registry) and,
+- Outbound network for the first build (crates.io, npm registry) and,
   for self-update, to `api.github.com` / `github.com` (release downloads).
   A build done once can be repeated offline with `--locked` /
-  `--frozen-lockfile` only if the caches are already populated.
+  `npm ci` only if the caches are already populated.
 
 ### 1.2 Toolchain versions — from the repo, not guessed
 
@@ -61,8 +61,8 @@ used by `deploy/host/install.sh` and the host notes:
 | Tool | Version | Evidence |
 |---|---|---|
 | Rust | latest stable 1.x (floating), ≥ 1.85 | Install via rustup (`stable` channel); `deploy/host/install.sh` checks cargo ≥ 1.85 |
-| Node.js | 22 (≥ 22) | `deploy/host/install.sh` checks node ≥ 22 |
-| pnpm | 12 | `npm install -g pnpm@12`; the host installer can install it when npm is present |
+| Node.js | 24 (≥ 24) | `deploy/host/install.sh` checks node ≥ 24 |
+| npm | bundled | Installed with Node.js |
 | Build tools | `cmake`, `pkg-config` | Install with the host package manager, e.g. `apt-get install -y --no-install-recommends cmake pkg-config` |
 | PostgreSQL | **18** (17 also works); pgvector **optional** | `deploy/host/NOTES-postgres-redis.md` §1 — 18 is the target, 17 works, pgvector optional (no migration uses the `vector` type) |
 | Redis | 7+ (optional) | Host package/service; `REDIS_URL` is empty by default (`deploy/host/env.example`) |
@@ -90,18 +90,14 @@ psql --version            # expect psql (PostgreSQL) 18.x
 pg_dump --version         # expect pg_dump (PostgreSQL) 18.x
 redis-server --version    # expect Redis server v=7.x
 cargo --version; rustc --version   # expect a 1.x stable pair
-node --version            # expect v22.x
-pnpm --version            # expect 12.x
+node --version            # expect v24.x
+npm --version
 ```
-
-If `pnpm` is not on `PATH` after `npm install -g pnpm@12`, add npm's
-global bin dir to `PATH` (where it lands depends on the Node install;
-`npm root -g` shows it).
 
 ### 1.3 What the panel is (for sizing)
 
 One Rust binary (`xboard-api`) + two React SPAs served from disk
-(`web-user/dist`, `web-admin/dist`), backed by PostgreSQL 18 (pgvector
+(`frontend/user/dist`, `frontend/admin/dist`), backed by PostgreSQL 18 (pgvector
 extension enabled when available, see §3) and optionally Redis 7. The API listens on
 one port (default **7001**, `APP_HOST`/`APP_PORT`) and serves the API,
 both SPAs, and subscription links from that single port — the reverse
@@ -116,8 +112,8 @@ All paths are under the install root.
 ├── bin/
 │   ├── xboard-api                # API binary (XBOARD_BIN_DIR)
 │   └── xboard-cli                # ops CLI: install, migrate, update
-├── web-user/dist/                # user portal SPA (built by pnpm)
-├── web-admin/dist/               # admin console SPA (built by pnpm)
+├── frontend/user/dist/                # user portal SPA (built by npm)
+├── frontend/admin/dist/               # admin console SPA (built by npm)
 ├── migrations/                   # sqlx migrations, embedded in the binary AND
 │                                 # kept on disk (the updater swaps this dir)
 ├── rules/                        # compile-time embedded; not swapped by updates
@@ -294,10 +290,10 @@ CORS_ALLOWED_ORIGINS=
 MAX_CONCURRENT_REQUESTS=1024
 
 # Dist / theme paths — absolute on host. The code defaults are relative
-# (./web-user/dist, ./web-admin/dist, ./data/themes — config.rs:153-157)
+# (./frontend/user/dist, ./frontend/admin/dist, ./data/themes — config.rs:153-157)
 # and only resolve if the process CWD is the install root, so pin them.
-WEB_USER_DIST=/opt/xboard-rust/web-user/dist
-WEB_ADMIN_DIST=/opt/xboard-rust/web-admin/dist
+WEB_USER_DIST=/opt/xboard-rust/frontend/user/dist
+WEB_ADMIN_DIST=/opt/xboard-rust/frontend/admin/dist
 THEMES_DIR=/opt/xboard-rust/data/themes
 
 RUST_LOG=info,xboard_core=info,xboard_api=info
@@ -333,7 +329,7 @@ already host-safe (Worker B, uncommitted at the time of writing):
 
 From the repo checkout (example path `/usr/local/src/xboard-rust`).
 `deploy/host/install.sh` runs this build itself (see §5.2) and checks
-the toolchain first (cargo ≥ 1.85, node ≥ 22, pnpm, openssl) — the
+the toolchain first (cargo ≥ 1.85, node ≥ 24, npm, openssl) — the
 commands below are the manual equivalent:
 
 ```bash
@@ -344,18 +340,15 @@ cargo build --release --locked --package xboard-api --bin xboard-api --bin xboar
 ls -l target/release/xboard-api target/release/xboard-cli
 
 # Frontend — the commands used by deploy/host/install.sh, per SPA
-cd web-user && pnpm install --frozen-lockfile && pnpm run gen:api && pnpm build && cd ..
-cd web-admin && pnpm install --frozen-lockfile && pnpm run gen:api && pnpm build && cd ..
-ls -l web-user/dist/index.html web-admin/dist/index.html
+cd frontend/user && npm ci --ignore-scripts && npm run build && cd ../..
+cd frontend/admin && npm ci --ignore-scripts && npm run build && cd ../..
+ls -l frontend/user/dist/index.html frontend/admin/dist/index.html
 ```
 
 Notes:
 
-- `pnpm run gen:api` regenerates the typed API client from the repo-root
-  `openapi.json` (`web-user/package.json:8`, `web-admin/package.json:8`).
-  It needs no running server — it reads the committed file.
-- First build downloads crates + pnpm packages (network required).
-  `--locked` / `--frozen-lockfile` fail the build rather than silently
+- First build downloads crates + npm packages (network required).
+  `--locked` / `npm ci` fail the build rather than silently
   resolving newer versions.
 - Build time on a small VPS is minutes for Rust release mode; the
   `target/` dir is large (gigabytes) — it stays in the checkout, it is
@@ -372,7 +365,7 @@ sudo bash deploy/host/install.sh [--dir /opt/xboard-rust] [--email admin@example
 ```
 
 The script is idempotent — safe to re-run for upgrades. It checks the
-toolchain (cargo ≥ 1.85, node ≥ 22, pnpm, openssl), creates the `xboard`
+toolchain (cargo ≥ 1.85, node ≥ 24, npm, openssl), creates the `xboard`
 user and the `/opt/xboard-rust` layout, builds the backend and both
 frontends, copies binaries / dists / `migrations/` / `rules/` into place,
 generates `/opt/xboard-rust/.env` from `deploy/host/env.example` on first
@@ -392,13 +385,13 @@ root-only).
 # Service user (same one install.sh creates)
 sudo useradd --system --home-dir /opt/xboard-rust --shell /usr/sbin/nologin xboard
 
-sudo mkdir -p /opt/xboard-rust/bin /opt/xboard-rust/web-user /opt/xboard-rust/web-admin \
+sudo mkdir -p /opt/xboard-rust/bin /opt/xboard-rust/frontend/user /opt/xboard-rust/frontend/admin \
              /opt/xboard-rust/data/updates /opt/xboard-rust/data/themes
 sudo cp /usr/local/src/xboard-rust/target/release/xboard-api \
         /usr/local/src/xboard-rust/target/release/xboard-cli \
         /opt/xboard-rust/bin/
-sudo cp -r /usr/local/src/xboard-rust/web-user/dist /opt/xboard-rust/web-user/dist
-sudo cp -r /usr/local/src/xboard-rust/web-admin/dist /opt/xboard-rust/web-admin/dist
+sudo cp -r /usr/local/src/xboard-rust/frontend/user/dist /opt/xboard-rust/frontend/user/dist
+sudo cp -r /usr/local/src/xboard-rust/frontend/admin/dist /opt/xboard-rust/frontend/admin/dist
 sudo cp -r /usr/local/src/xboard-rust/migrations /opt/xboard-rust/migrations
 sudo cp -r /usr/local/src/xboard-rust/rules /opt/xboard-rust/rules
 sudo cp /usr/local/src/xboard-rust/deploy/host/env.example /opt/xboard-rust/.env   # then edit per §4
@@ -407,8 +400,8 @@ sudo chmod 755 /opt/xboard-rust/bin/xboard-api /opt/xboard-rust/bin/xboard-cli
 sudo chmod 600 /opt/xboard-rust/.env
 ```
 
-The updater swaps `bin/xboard-api`, `bin/xboard-cli`, `web-user/dist`,
-`web-admin/dist`, `migrations/` (`SWAP_ENTRIES`,
+The updater swaps `bin/xboard-api`, `bin/xboard-cli`, `frontend/user/dist`,
+`frontend/admin/dist`, `migrations/` (`SWAP_ENTRIES`,
 `update_apply.rs:1072-1079`) — so the service user must own all five
 paths, and `pg_dump`/`pg_restore` must be on that user's `PATH`
 (`postgresql-client-18` installs them system-wide, so this is normally
@@ -476,7 +469,7 @@ LimitNOFILE=65535
 # ReadWritePaths below. The API itself only writes data/ (themes, staged
 # updates, update state) and bin/ (the self-update binary swap) — but the
 # detached updater runs as the API's child in the SAME sandbox, and its
-# atomic swap also replaces web-user/dist, web-admin/dist and migrations/,
+# atomic swap also replaces frontend/user/dist, frontend/admin/dist and migrations/,
 # so those three must be writable too: with only data/ + bin/ writable,
 # every host `update apply` fails at the web-dist swap step (binaries
 # already swapped, then automatic rollback). .env, rules/ and the rest of
@@ -485,7 +478,7 @@ LimitNOFILE=65535
 # modifies it).
 NoNewPrivileges=true
 ProtectSystem=strict
-ReadWritePaths=/opt/xboard-rust/data /opt/xboard-rust/bin /opt/xboard-rust/web-user /opt/xboard-rust/web-admin /opt/xboard-rust/migrations
+ReadWritePaths=/opt/xboard-rust/data /opt/xboard-rust/bin /opt/xboard-rust/frontend/user /opt/xboard-rust/frontend/admin /opt/xboard-rust/migrations
 PrivateTmp=true
 ProtectHome=true
 PrivateDevices=true
@@ -501,7 +494,7 @@ WantedBy=multi-user.target
 Why each line matters (grounded, not boilerplate):
 
 - `WorkingDirectory=/opt/xboard-rust` — the relative defaults for the
-  dist/theme paths (`./web-user/dist`, `./data/themes`) and dotenv's
+  dist/theme paths (`./frontend/user/dist`, `./data/themes`) and dotenv's
   `.env` lookup all resolve against the CWD. §4 pins absolute paths
   anyway; the working directory is the backstop.
 - `RuntimeDirectory=xboard-rust` — creates `/run/xboard-rust` owned by
@@ -532,7 +525,7 @@ Why each line matters (grounded, not boilerplate):
   RHEL/Fedora use `redis.service`).
 - Hardening (`ProtectSystem=strict` + `ReadWritePaths`) — the API only
   ever writes to `data/` and `bin/`; the detached updater (the API's
-  child, same sandbox) additionally writes `web-user/`, `web-admin/` and
+  child, same sandbox) additionally writes `frontend/user/`, `frontend/admin/` and
   `migrations/` during the self-update swap, so those are writable too.
   Everything else it needs is read-only by design (`.env`, `rules/`).
 - No `PIDFile=` directive is required: systemd tracks the main process
@@ -819,14 +812,14 @@ When self-update is not configured, or as the recovery path:
 cd /usr/local/src/xboard-rust
 git pull                                  # or copy the new tree in
 cargo build --release --locked --package xboard-api --bin xboard-api --bin xboard-cli
-cd web-user && pnpm install --frozen-lockfile && pnpm run gen:api && pnpm build && cd ..
-cd web-admin && pnpm install --frozen-lockfile && pnpm run gen:api && pnpm build && cd ..
+cd frontend/user && npm ci --ignore-scripts && npm run build && cd ../..
+cd frontend/admin && npm ci --ignore-scripts && npm run build && cd ../..
 
 # Back up first (see §9), then stop, swap, start:
 sudo systemctl stop xboard-api
 sudo cp target/release/xboard-api target/release/xboard-cli /opt/xboard-rust/bin/
-sudo cp -r web-user/dist/. /opt/xboard-rust/web-user/dist/
-sudo cp -r web-admin/dist/. /opt/xboard-rust/web-admin/dist/
+sudo cp -r frontend/user/dist/. /opt/xboard-rust/frontend/user/dist/
+sudo cp -r frontend/admin/dist/. /opt/xboard-rust/frontend/admin/dist/
 sudo cp -r migrations/. /opt/xboard-rust/migrations/
 sudo chown -R xboard:xboard /opt/xboard-rust
 sudo systemctl start xboard-api

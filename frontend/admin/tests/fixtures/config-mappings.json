@@ -1,0 +1,382 @@
+{
+  "source": {
+    "repository": "mydss-dev/Xboard",
+    "commit": "b85bea16d0892decb4796352e92a431c173b6134",
+    "file": "app/Http/Controllers/V2/Admin/ConfigController.php",
+    "sha256": "044d5b24218c86e9ddd1354e454895e855557f53daef02ea8d0c17d7744dea3b"
+  },
+  "cases": [
+    {
+      "key": "invite_force",
+      "group": "invite"
+    },
+    {
+      "key": "invite_commission",
+      "group": "invite"
+    },
+    {
+      "key": "invite_gen_limit",
+      "group": "invite"
+    },
+    {
+      "key": "invite_never_expire",
+      "group": "invite"
+    },
+    {
+      "key": "commission_first_time_enable",
+      "group": "invite"
+    },
+    {
+      "key": "commission_auto_check_enable",
+      "group": "invite"
+    },
+    {
+      "key": "commission_withdraw_limit",
+      "group": "invite"
+    },
+    {
+      "key": "commission_withdraw_method",
+      "group": "invite"
+    },
+    {
+      "key": "withdraw_close_enable",
+      "group": "invite"
+    },
+    {
+      "key": "commission_distribution_enable",
+      "group": "invite"
+    },
+    {
+      "key": "commission_distribution_l1",
+      "group": "invite"
+    },
+    {
+      "key": "commission_distribution_l2",
+      "group": "invite"
+    },
+    {
+      "key": "commission_distribution_l3",
+      "group": "invite"
+    },
+    {
+      "key": "logo",
+      "group": "site"
+    },
+    {
+      "key": "force_https",
+      "group": "site"
+    },
+    {
+      "key": "stop_register",
+      "group": "site"
+    },
+    {
+      "key": "app_name",
+      "group": "site"
+    },
+    {
+      "key": "app_description",
+      "group": "site"
+    },
+    {
+      "key": "app_url",
+      "group": "site"
+    },
+    {
+      "key": "subscribe_url",
+      "group": "site"
+    },
+    {
+      "key": "try_out_plan_id",
+      "group": "site"
+    },
+    {
+      "key": "try_out_hour",
+      "group": "site"
+    },
+    {
+      "key": "tos_url",
+      "group": "site"
+    },
+    {
+      "key": "currency",
+      "group": "site"
+    },
+    {
+      "key": "currency_symbol",
+      "group": "site"
+    },
+    {
+      "key": "ticket_must_wait_reply",
+      "group": "site"
+    },
+    {
+      "key": "plan_change_enable",
+      "group": "subscribe"
+    },
+    {
+      "key": "reset_traffic_method",
+      "group": "subscribe"
+    },
+    {
+      "key": "surplus_enable",
+      "group": "subscribe"
+    },
+    {
+      "key": "new_order_event_id",
+      "group": "subscribe"
+    },
+    {
+      "key": "renew_order_event_id",
+      "group": "subscribe"
+    },
+    {
+      "key": "change_order_event_id",
+      "group": "subscribe"
+    },
+    {
+      "key": "show_info_to_server_enable",
+      "group": "subscribe"
+    },
+    {
+      "key": "show_protocol_to_server_enable",
+      "group": "subscribe"
+    },
+    {
+      "key": "default_remind_expire",
+      "group": "subscribe"
+    },
+    {
+      "key": "default_remind_traffic",
+      "group": "subscribe"
+    },
+    {
+      "key": "subscribe_path",
+      "group": "subscribe"
+    },
+    {
+      "key": "frontend_theme",
+      "group": "frontend"
+    },
+    {
+      "key": "frontend_theme_sidebar",
+      "group": "frontend"
+    },
+    {
+      "key": "frontend_theme_header",
+      "group": "frontend"
+    },
+    {
+      "key": "frontend_theme_color",
+      "group": "frontend"
+    },
+    {
+      "key": "frontend_background_url",
+      "group": "frontend"
+    },
+    {
+      "key": "server_token",
+      "group": "server"
+    },
+    {
+      "key": "server_pull_interval",
+      "group": "server"
+    },
+    {
+      "key": "server_push_interval",
+      "group": "server"
+    },
+    {
+      "key": "device_limit_mode",
+      "group": "server"
+    },
+    {
+      "key": "server_ws_enable",
+      "group": "server"
+    },
+    {
+      "key": "server_ws_url",
+      "group": "server"
+    },
+    {
+      "key": "email_host",
+      "group": "email"
+    },
+    {
+      "key": "email_port",
+      "group": "email"
+    },
+    {
+      "key": "email_username",
+      "group": "email"
+    },
+    {
+      "key": "email_password",
+      "group": "email"
+    },
+    {
+      "key": "email_encryption",
+      "group": "email"
+    },
+    {
+      "key": "email_from_address",
+      "group": "email"
+    },
+    {
+      "key": "remind_mail_enable",
+      "group": "email"
+    },
+    {
+      "key": "telegram_bot_enable",
+      "group": "telegram"
+    },
+    {
+      "key": "telegram_bot_token",
+      "group": "telegram"
+    },
+    {
+      "key": "telegram_webhook_url",
+      "group": "telegram"
+    },
+    {
+      "key": "telegram_discuss_link",
+      "group": "telegram"
+    },
+    {
+      "key": "windows_version",
+      "group": "app"
+    },
+    {
+      "key": "windows_download_url",
+      "group": "app"
+    },
+    {
+      "key": "macos_version",
+      "group": "app"
+    },
+    {
+      "key": "macos_download_url",
+      "group": "app"
+    },
+    {
+      "key": "android_version",
+      "group": "app"
+    },
+    {
+      "key": "android_download_url",
+      "group": "app"
+    },
+    {
+      "key": "email_verify",
+      "group": "safe"
+    },
+    {
+      "key": "safe_mode_enable",
+      "group": "safe"
+    },
+    {
+      "key": "secure_path",
+      "group": "safe"
+    },
+    {
+      "key": "email_whitelist_enable",
+      "group": "safe"
+    },
+    {
+      "key": "email_whitelist_suffix",
+      "group": "safe"
+    },
+    {
+      "key": "email_gmail_limit_enable",
+      "group": "safe"
+    },
+    {
+      "key": "captcha_enable",
+      "group": "safe"
+    },
+    {
+      "key": "captcha_type",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_key",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_site_key",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_v3_secret_key",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_v3_site_key",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_v3_score_threshold",
+      "group": "safe"
+    },
+    {
+      "key": "turnstile_secret_key",
+      "group": "safe"
+    },
+    {
+      "key": "turnstile_site_key",
+      "group": "safe"
+    },
+    {
+      "key": "register_limit_by_ip_enable",
+      "group": "safe"
+    },
+    {
+      "key": "register_limit_count",
+      "group": "safe"
+    },
+    {
+      "key": "register_limit_expire",
+      "group": "safe"
+    },
+    {
+      "key": "password_limit_enable",
+      "group": "safe"
+    },
+    {
+      "key": "password_limit_count",
+      "group": "safe"
+    },
+    {
+      "key": "password_limit_expire",
+      "group": "safe"
+    },
+    {
+      "key": "recaptcha_enable",
+      "group": "safe"
+    },
+    {
+      "key": "subscribe_template_singbox",
+      "group": "subscribe_template"
+    },
+    {
+      "key": "subscribe_template_clash",
+      "group": "subscribe_template"
+    },
+    {
+      "key": "subscribe_template_clashmeta",
+      "group": "subscribe_template"
+    },
+    {
+      "key": "subscribe_template_stash",
+      "group": "subscribe_template"
+    },
+    {
+      "key": "subscribe_template_surge",
+      "group": "subscribe_template"
+    },
+    {
+      "key": "subscribe_template_surfboard",
+      "group": "subscribe_template"
+    }
+  ]
+}

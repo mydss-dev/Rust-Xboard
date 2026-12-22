@@ -80,7 +80,7 @@ not a supported deployment mode; use the host layout below.
 - Sandboxing: the detached updater runs as the API's child, inside the
   unit's `ProtectSystem=strict` sandbox, so the unit's `ReadWritePaths`
   must cover every path the swap writes — `data/`, `bin/`,
-  `web-user/`, `web-admin/` and `migrations/` — not just the two the
+  `frontend/user/`, `frontend/admin/` and `migrations/` — not just the two the
   API itself writes. With only `data/` + `bin/` writable, every host
   apply fails at the web-dist swap step (see the comment in the unit).
   The `systemctl restart` the updater runs as the `xboard` user needs
@@ -203,7 +203,7 @@ first release is cut.
    (`/opt/xboard-rust/bin/.version` in the reference layout) with the new
    version. The marker is kept in step by the updater and restored on
    rollback. Swapped
-   set: `xboard-api`, `xboard-cli`, `web-user/dist`, `web-admin/dist`,
+   set: `xboard-api`, `xboard-cli`, `frontend/user/dist`, `frontend/admin/dist`,
    `migrations/`. `rules/` is compile-time embedded, `deploy/` is
    first-boot-only, operator files are never touched.
 7. **Migrations AFTER the swap** — the NEW `xboard-cli __run-migrations`

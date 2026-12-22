@@ -42,7 +42,7 @@ pub async fn guest_comm_config(
 /// URL at all and the login page flashes its gradient on first visit.
 ///
 /// The rule targets `.login-background`, which exists as a static div
-/// in `web-user/index.html` (so the selector matches during parse)
+/// in `frontend/user/index.html` (so the selector matches during parse)
 /// and is also rendered by `LoginShell` once React takes over.
 ///
 /// Two URLs: the PC URL (`frontend_background_url`) is the base rule;

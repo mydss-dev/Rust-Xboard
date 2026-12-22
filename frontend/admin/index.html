@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="XBoard 独立管理端" />
+    <title>XBoard · 管理控制台</title>
+    <script>
+      try {
+        document.documentElement.classList.toggle(
+          'dark',
+          localStorage.getItem('xboard-admin:theme') === 'dark',
+        )
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/loading.css" />
+  </head>
+  <body>
+    <div id="root">
+      <div
+        class="app-loading app-loading-screen"
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+        aria-label="正在加载"
+      >
+        <div class="app-loading-content">
+          <span class="app-loading-orbit" aria-hidden="true"
+            ><span class="app-loading-core"></span
+          ></span>
+          <span class="app-loading-label"
+            >LOADING<span class="app-loading-dots" aria-hidden="true">...</span></span
+          >
+        </div>
+      </div>
+    </div>
+    <script src="/settings.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

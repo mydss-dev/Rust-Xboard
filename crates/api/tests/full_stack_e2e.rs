@@ -2067,10 +2067,10 @@ async fn assemble_full_stack() -> AssembledStack {
         TelegramService::new(store_arc.clone(), store_arc.clone(), settings.clone(), None);
     let ops_cli = OpsCliService::new(settings.clone(), telegram.clone(), store_arc);
 
-    // Prepare temporary SPA dist directories (`web-user/dist` & `web-admin/dist`)
+    // Prepare temporary SPA dist directories (`frontend/user/dist` & `frontend/admin/dist`)
     let spa_tmp = std::env::temp_dir().join(format!("xboard_e2e_spa_{}", Uuid::new_v4()));
-    let user_dist = spa_tmp.join("web-user/dist");
-    let admin_dist = spa_tmp.join("web-admin/dist");
+    let user_dist = spa_tmp.join("frontend/user/dist");
+    let admin_dist = spa_tmp.join("frontend/admin/dist");
     tokio::fs::create_dir_all(&user_dist).await.unwrap();
     tokio::fs::create_dir_all(&admin_dist).await.unwrap();
     tokio::fs::write(

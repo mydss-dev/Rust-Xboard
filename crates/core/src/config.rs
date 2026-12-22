@@ -209,9 +209,9 @@ impl EnvConfig {
             .clamp(1, 168);
 
         let web_user_dist =
-            env::var("WEB_USER_DIST").unwrap_or_else(|_| "./web-user/dist".to_string());
+            env::var("WEB_USER_DIST").unwrap_or_else(|_| "./frontend/user/dist".to_string());
         let web_admin_dist =
-            env::var("WEB_ADMIN_DIST").unwrap_or_else(|_| "./web-admin/dist".to_string());
+            env::var("WEB_ADMIN_DIST").unwrap_or_else(|_| "./frontend/admin/dist".to_string());
         let themes_dir = env::var("THEMES_DIR").unwrap_or_else(|_| "./data/themes".to_string());
         let ticket_uploads_dir =
             env::var("TICKET_UPLOADS_DIR").unwrap_or_else(|_| "./data/uploads/ticket".to_string());

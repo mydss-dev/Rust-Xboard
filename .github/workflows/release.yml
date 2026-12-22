@@ -65,34 +65,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: 12
-
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
 
-      - name: Build web-user
-        working-directory: web-user
+      - name: Build both XB applications
         run: |
-          pnpm install --frozen-lockfile
-          pnpm run gen:api
-          pnpm run typecheck
-          pnpm build
-
-      - name: Build web-admin
-        working-directory: web-admin
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm run gen:api
-          pnpm run typecheck
-          pnpm build
+          for app in frontend/user frontend/admin; do
+            (cd "$app" && npm ci --ignore-scripts && npm run build)
+          done
 
       - name: Package frontend dist archive
-        run: tar -czf frontend-dist.tar.gz web-user/dist web-admin/dist
+        run: tar -czf frontend-dist.tar.gz frontend/user/dist frontend/admin/dist
 
       - name: Upload frontend dist artifact
         uses: actions/upload-artifact@v4
@@ -316,7 +301,7 @@ jobs:
           repo_lower="$(echo "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')"
           cat <<'EOF' > release-notes.md
           ### 预编译压缩包内容
-          每个归档包均包含 `xboard-api`、`xboard-cli`、已构建的 `web-user/dist` 与 `web-admin/dist`、`migrations/`、`rules/` 与 `deploy/`（宿主机部署文件）。本 fork 不提供 Docker 部署，宿主机源码部署见仓库 `docs/host-deployment.md`。
+          每个归档包均包含 `xboard-api`、`xboard-cli`、已构建的 `frontend/user/dist` 与 `frontend/admin/dist`、`migrations/`、`rules/` 与 `deploy/`（宿主机部署文件）。本 fork 不提供 Docker 部署，宿主机源码部署见仓库 `docs/host-deployment.md`。
 
           ```bash
           # 校验下载完整性

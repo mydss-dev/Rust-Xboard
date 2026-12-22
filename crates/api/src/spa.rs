@@ -46,8 +46,8 @@ pub struct StaticSpaDirs {
 impl Default for StaticSpaDirs {
     fn default() -> Self {
         Self {
-            user_dist: PathBuf::from("./web-user/dist"),
-            admin_dist: PathBuf::from("./web-admin/dist"),
+            user_dist: PathBuf::from("./frontend/user/dist"),
+            admin_dist: PathBuf::from("./frontend/admin/dist"),
             themes_dir: PathBuf::from("./data/themes"),
             uploads_dir: PathBuf::from("./data/uploads/ticket"),
         }
@@ -332,7 +332,7 @@ fn find_head_tag_end(html: &str) -> Option<usize> {
 }
 
 /// Injects dynamic `<base href="/{secure_path}/" />` and `window.__XBOARD_SECURE_PATH__`
-/// into `web-admin/dist/index.html` so changing `secure_path` at runtime requires zero rebuilds.
+/// into `frontend/admin/dist/index.html` so changing `secure_path` at runtime requires zero rebuilds.
 pub fn render_admin_index_html(raw_html: &str, secure_path: &str) -> String {
     let clean_sp = secure_path.trim().trim_matches('/');
     let escaped_attr = escape_html_attr(clean_sp);
@@ -377,7 +377,7 @@ fn json_literal_for_script(value: &serde_json::Value) -> String {
         .replace('\u{2029}', "\\u2029")
 }
 
-/// Injects the active theme into `web-user/dist/index.html` at serve time
+/// Injects the active theme into `frontend/user/dist/index.html` at serve time
 /// (same technique as `render_admin_index_html`): a `<link>` to the theme's
 /// `theme.css` (cache-busted by mtime+size) plus `window.__XBOARD_THEME__`
 /// (name + merged config), and the admin-set `custom_html` before `</body>`.
@@ -502,10 +502,10 @@ fn is_missing_hashed_asset(rel_path: &str) -> bool {
 
 /// Unified Axum fallback handler serving:
 /// 1. JSON `404` for any unmatched `/api/*` route.
-/// 2. `web-admin/dist` static assets & SPA `index.html` under dynamic `/{secure_path}` (constant-time checked).
+/// 2. `frontend/admin/dist` static assets & SPA `index.html` under dynamic `/{secure_path}` (constant-time checked).
 /// 3. Installed theme assets under `/theme/{name}/…` (WS3, allowlisted extensions only).
 /// 4. Dynamic short subscription route `GET /{subscribe_path}/{token}` (default `/s/{token}`).
-/// 5. `web-user/dist` static assets & SPA `index.html` for `/` (with `safe_mode_enable` host check) and user routes.
+/// 5. `frontend/user/dist` static assets & SPA `index.html` for `/` (with `safe_mode_enable` host check) and user routes.
 pub async fn spa_fallback_handler(State(state): State<AppState>, req: Request) -> Response {
     let method = req.method().clone();
     let is_head = method == Method::HEAD;

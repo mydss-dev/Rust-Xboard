@@ -44,7 +44,7 @@
 //! Each release carries `xboard-rust-<tag>-linux-amd64.tar.gz` /
 //! `linux-arm64.tar.gz` plus `SHA256SUMS.txt` and `SHA256SUMS.txt.sig`. The
 //! tarball contains ONE top-level directory `xboard-rust-<tag>-<arch>/` with
-//! `xboard-api`, `xboard-cli`, `web-user/dist/`, `web-admin/dist/`,
+//! `xboard-api`, `xboard-cli`, `frontend/user/dist/`, `frontend/admin/dist/`,
 //! `migrations/`, `rules/`, `deploy/`, `install.sh`, `docker-compose.yml`,
 //! `.env.example`, `README.md`, `LICENSE`. Only the first five entries are
 //! swapped (see [`SWAP_ENTRIES`]): `rules/` is compile-time embedded
@@ -297,13 +297,13 @@ impl UpdateCliConfig {
     pub fn web_user_dist(&self) -> PathBuf {
         std::env::var("WEB_USER_DIST")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| self.install_root.join("web-user").join("dist"))
+            .unwrap_or_else(|_| self.install_root.join("frontend/user").join("dist"))
     }
 
     pub fn web_admin_dist(&self) -> PathBuf {
         std::env::var("WEB_ADMIN_DIST")
             .map(PathBuf::from)
-            .unwrap_or_else(|_| self.install_root.join("web-admin").join("dist"))
+            .unwrap_or_else(|_| self.install_root.join("frontend/admin").join("dist"))
     }
 
     pub fn engine_service(&self) -> Result<upd::UpdateService, ApplyError> {
@@ -1087,8 +1087,8 @@ pub const SWAP_ENTRIES: &[(&str, &str)] = &[
     // (payload-relative source, install-root-relative target)
     ("xboard-api", "bin/xboard-api"),
     ("xboard-cli", "bin/xboard-cli"),
-    ("web-user/dist", "web-user/dist"),
-    ("web-admin/dist", "web-admin/dist"),
+    ("frontend/user/dist", "frontend/user/dist"),
+    ("frontend/admin/dist", "frontend/admin/dist"),
     ("migrations", "migrations"),
 ];
 
@@ -1117,8 +1117,8 @@ fn resolve_swap_target(config: &UpdateCliConfig, rel: &str) -> PathBuf {
     match rel {
         "bin/xboard-api" => config.bin_dir.join("xboard-api"),
         "bin/xboard-cli" => config.bin_dir.join("xboard-cli"),
-        "web-user/dist" => config.web_user_dist(),
-        "web-admin/dist" => config.web_admin_dist(),
+        "frontend/user/dist" => config.web_user_dist(),
+        "frontend/admin/dist" => config.web_admin_dist(),
         "migrations" => config.install_root.join("migrations"),
         other => config.install_root.join(other),
     }
@@ -2723,18 +2723,24 @@ mod tests {
 
     fn make_fake_payload(root: &Path) -> PathBuf {
         let payload = root.join("payload");
-        fs::create_dir_all(payload.join("web-user").join("dist")).unwrap();
-        fs::create_dir_all(payload.join("web-admin").join("dist")).unwrap();
+        fs::create_dir_all(payload.join("frontend/user").join("dist")).unwrap();
+        fs::create_dir_all(payload.join("frontend/admin").join("dist")).unwrap();
         fs::create_dir_all(payload.join("migrations")).unwrap();
         fs::write(payload.join("xboard-api"), b"NEW-API").unwrap();
         fs::write(payload.join("xboard-cli"), b"NEW-CLI").unwrap();
         fs::write(
-            payload.join("web-user").join("dist").join("index.html"),
+            payload
+                .join("frontend/user")
+                .join("dist")
+                .join("index.html"),
             b"NEW-USER",
         )
         .unwrap();
         fs::write(
-            payload.join("web-admin").join("dist").join("index.html"),
+            payload
+                .join("frontend/admin")
+                .join("dist")
+                .join("index.html"),
             b"NEW-ADMIN",
         )
         .unwrap();
@@ -2805,12 +2811,15 @@ mod tests {
         make_fake_install(&root, &cfg);
         // Payload missing the admin dist entirely.
         let payload = root.join("payload");
-        fs::create_dir_all(payload.join("web-user").join("dist")).unwrap();
+        fs::create_dir_all(payload.join("frontend/user").join("dist")).unwrap();
         fs::create_dir_all(payload.join("migrations")).unwrap();
         fs::write(payload.join("xboard-api"), b"NEW-API").unwrap();
         fs::write(payload.join("xboard-cli"), b"NEW-CLI").unwrap();
         fs::write(
-            payload.join("web-user").join("dist").join("index.html"),
+            payload
+                .join("frontend/user")
+                .join("dist")
+                .join("index.html"),
             b"NEW-USER",
         )
         .unwrap();
@@ -2898,7 +2907,7 @@ mod tests {
             &[
                 ("xboard-rust-v0.3.0-linux-amd64/xboard-api", b"API"),
                 (
-                    "xboard-rust-v0.3.0-linux-amd64/web-user/dist/index.html",
+                    "xboard-rust-v0.3.0-linux-amd64/frontend/user/dist/index.html",
                     b"USER",
                 ),
                 ("xboard-rust-v0.3.0-linux-amd64/migrations/0002.sql", b"MIG"),
@@ -2909,7 +2918,7 @@ mod tests {
         extract_tarball(&tarball, &dest).unwrap();
         assert_eq!(fs::read(dest.join("xboard-api")).unwrap(), b"API");
         assert_eq!(
-            fs::read(dest.join("web-user").join("dist").join("index.html")).unwrap(),
+            fs::read(dest.join("frontend/user").join("dist").join("index.html")).unwrap(),
             b"USER"
         );
         assert_eq!(
@@ -3112,7 +3121,13 @@ mod tests {
             b"OLD-API"
         );
         assert_eq!(
-            fs::read(backup_dir.join("web-user").join("dist").join("index.html")).unwrap(),
+            fs::read(
+                backup_dir
+                    .join("frontend/user")
+                    .join("dist")
+                    .join("index.html")
+            )
+            .unwrap(),
             b"OLD-USER"
         );
         // No temp leftovers from the copy fallback.
@@ -3693,12 +3708,12 @@ mod tests {
             PathBuf::from("/opt/xboard-rust/bin/xboard-cli")
         );
         assert_eq!(
-            resolve_swap_target(&cfg, "web-user/dist"),
-            PathBuf::from("/opt/xboard-rust/web-user/dist")
+            resolve_swap_target(&cfg, "frontend/user/dist"),
+            PathBuf::from("/opt/xboard-rust/frontend/user/dist")
         );
         assert_eq!(
-            resolve_swap_target(&cfg, "web-admin/dist"),
-            PathBuf::from("/opt/xboard-rust/web-admin/dist")
+            resolve_swap_target(&cfg, "frontend/admin/dist"),
+            PathBuf::from("/opt/xboard-rust/frontend/admin/dist")
         );
         assert_eq!(
             resolve_swap_target(&cfg, "migrations"),
