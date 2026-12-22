@@ -344,14 +344,8 @@ impl PaymentService {
     }
 
     /// Invokes the configured `PaymentGateway::pay` driver for a checkout order.
-    /// The owning plugin must be enabled in `v2_plugins` (WS4 Phase 0 gate);
-    /// a disabled driver refuses new checkouts. The gate deliberately does
-    /// NOT apply to `verify_notify` below: disabling a plugin hides its
-    /// driver from new checkouts but still lets already-created orders
-    /// settle (assessment §2: "verify_notify keeps settling in-flight
-    /// checkouts"). The *channel* kill-switch is separate: `verify_notify`
-    /// rejects callbacks for disabled channels unless explicitly opted into draining
-    /// (F-07).
+    /// Disabled channels and plugins refuse new checkouts. Existing attempts
+    /// still pass through gateway verification and order reconciliation.
     pub async fn pay(
         &self,
         payment: &Payment,
@@ -369,7 +363,7 @@ impl PaymentService {
             .resolve(&payment.payment)
             .ok_or_else(|| AppError::business(400, 400, "payment method is unavailable"))?;
 
-        if !self.plugin_gate_allows(&payment.payment).await? {
+        if !payment.enable || !self.plugin_gate_allows(&payment.payment).await? {
             return Err(AppError::business(
                 400,
                 400,
@@ -458,8 +452,7 @@ impl PaymentService {
     /// Strictly enforces:
     /// 1. Payment row exists by `uuid`
     /// 2. `method` matches configured `payment.payment` (prevents driver spoofing)
-    /// 3. A disabled channel must explicitly opt in to processing in-flight callbacks.
-    /// 4. Cryptographic signature verification passes against `payment.config`
+    /// 3. Gateway verification succeeds using the stored payment configuration.
     ///
     /// Downstream `OrderService::mark_paid_and_open_verified` strictly verifies that `payment.id`
     /// matches a recorded checkout attempt snapshot for the target order.
@@ -479,23 +472,17 @@ impl PaymentService {
             return Err(AppError::business(400, 400, "payment method mismatch"));
         }
 
-        if !payment.enable
-            && payment
-                .config
-                .0
-                .get("settle_inflight_when_disabled")
-                .and_then(|v| v.as_bool())
-                != Some(true)
-        {
-            return Err(AppError::business(400, 400, "gate is not enable"));
-        }
-
         let gw = self
             .registry
             .resolve(&payment.payment)
             .ok_or_else(|| AppError::business(400, 400, "payment method is unavailable"))?;
 
         match gw.verify_notify(req, &payment.config.0).await? {
+            NotifyOutcome::Verified(ref notify)
+                if notify.trade_no.trim().is_empty() || notify.callback_no.trim().is_empty() =>
+            {
+                Err(AppError::validation("支付回调缺少订单号或交易号"))
+            }
             NotifyOutcome::Verified(notify) => Ok(PaymentNotifyOutcome::Verified {
                 payment_id: payment.id,
                 notify,

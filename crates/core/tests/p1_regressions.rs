@@ -241,7 +241,7 @@ impl MailTransport for StubMailTransport {
 }
 
 #[tokio::test]
-async fn p1_disabled_payment_channel_blocks_new_checkout_and_callbacks() {
+async fn p1_disabled_payment_channel_blocks_checkout_but_verifies_inflight_callbacks() {
     let now = Utc::now();
     let disabled_epay = Payment {
         id: 11,
@@ -265,10 +265,7 @@ async fn p1_disabled_payment_channel_blocks_new_checkout_and_callbacks() {
 
     let store = Arc::new(SinglePaymentStore {
         payment: disabled_epay,
-        // No plugin row: R-M8 fail-closed also blocks checkout, but the
-        // channel itself is disabled here, so this test still exercises
-        // the channel kill-switch (F-07) specifically.
-        plugin_enabled: None,
+        plugin_enabled: Some(true),
     });
     let settings = SettingService::with_store(store.clone(), std::time::Duration::from_secs(60));
     let svc = PaymentService::new(
@@ -281,11 +278,7 @@ async fn p1_disabled_payment_channel_blocks_new_checkout_and_callbacks() {
     assert!(svc.list_enabled_methods().await.unwrap().is_empty());
     assert!(svc.require_enabled_payment(11).await.is_err());
 
-    // 2. F-07: a validly signed in-flight callback on a DISABLED channel must
-    // now be rejected — disabling the channel is the admin's kill-switch
-    // (mirrors upstream `PaymentService::notify`: 'gate is not enable').
-    // In-flight orders time out after 2 h; a later callback lands in
-    // reconciliation instead of settling.
+    // 2. A valid signature for an in-flight checkout is still verified.
     let mut query = BTreeMap::new();
     query.insert("money".to_string(), "10.00".to_string());
     query.insert("out_trade_no".to_string(), "ORD-INFLIGHT-1".to_string());
@@ -302,15 +295,12 @@ async fn p1_disabled_payment_channel_blocks_new_checkout_and_callbacks() {
         form: BTreeMap::new(),
         raw_body: Vec::new(),
     };
-    let err = svc
-        .verify_notify("EPay", "epay-disabled-01", &req)
-        .await
-        .expect_err("disabled channel must reject signed in-flight callbacks");
-    assert!(
-        err.to_string().contains("gate is not enable"),
-        "unexpected error: {err}"
-    );
-
+    assert!(matches!(
+        svc.verify_notify("EPay", "epay-disabled-01", &req)
+            .await
+            .unwrap(),
+        xboard_core::services::payment::PaymentNotifyOutcome::Verified { payment_id: 11, .. }
+    ));
     // 3. Driver spoofing is still rejected even when disabled
     assert!(
         svc.verify_notify("StripeCheckout", "epay-disabled-01", &req)

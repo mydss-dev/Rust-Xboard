@@ -444,15 +444,15 @@ impl StatisticalStore for PgStatisticalStore {
             let order_income_fut = sqlx::query_as::<_, (i64, i64, i64, i64, i64)>(
                 r#"
                 SELECT
-                    COALESCE(SUM(total_amount) FILTER (WHERE COALESCE(paid_at, created_at) >= $1 AND COALESCE(paid_at, created_at) < $2), 0)::BIGINT,
-                    COALESCE(SUM(total_amount) FILTER (WHERE COALESCE(paid_at, created_at) >= $3 AND COALESCE(paid_at, created_at) < $1), 0)::BIGINT,
-                    COALESCE(SUM(total_amount) FILTER (WHERE COALESCE(paid_at, created_at) >= $4 AND COALESCE(paid_at, created_at) < $2), 0)::BIGINT,
-                    COALESCE(SUM(total_amount) FILTER (WHERE COALESCE(paid_at, created_at) >= $5 AND COALESCE(paid_at, created_at) < $4), 0)::BIGINT,
-                    COALESCE(SUM(total_amount) FILTER (WHERE COALESCE(paid_at, created_at) >= $6 AND COALESCE(paid_at, created_at) < $5), 0)::BIGINT
+                    COALESCE(SUM(total_amount) FILTER (WHERE paid_at >= $1 AND paid_at < $2), 0)::BIGINT,
+                    COALESCE(SUM(total_amount) FILTER (WHERE paid_at >= $3 AND paid_at < $1), 0)::BIGINT,
+                    COALESCE(SUM(total_amount) FILTER (WHERE paid_at >= $4 AND paid_at < $2), 0)::BIGINT,
+                    COALESCE(SUM(total_amount) FILTER (WHERE paid_at >= $5 AND paid_at < $4), 0)::BIGINT,
+                    COALESCE(SUM(total_amount) FILTER (WHERE paid_at >= $6 AND paid_at < $5), 0)::BIGINT
                 FROM v2_order
                 WHERE status NOT IN (0, 2)
-                  AND COALESCE(paid_at, created_at) >= $6
-                  AND COALESCE(paid_at, created_at) < $2
+                  AND paid_at >= $6
+                  AND paid_at < $2
                 "#,
             )
             .bind(today_start)
@@ -968,8 +968,8 @@ impl StatisticalStore for PgStatisticalStore {
                 r#"
                 SELECT COUNT(*)::BIGINT, COALESCE(SUM(total_amount), 0)::BIGINT
                 FROM v2_order
-                WHERE COALESCE(paid_at, created_at) >= $1
-                  AND COALESCE(paid_at, created_at) < $2
+                WHERE paid_at >= $1
+                  AND paid_at < $2
                   AND status NOT IN (0, 2)
                 "#,
             )

@@ -440,12 +440,6 @@ fn mandatory_fields(method: &str) -> &'static [&'static str] {
 }
 
 pub(crate) fn validate_saved_config(method: &str, config: &Value) -> AppResult<()> {
-    if config
-        .get("settle_inflight_when_disabled")
-        .is_some_and(|v| !v.is_boolean())
-    {
-        return Err(AppError::validation("旧单结算选项必须是布尔值"));
-    }
     for key in mandatory_fields(method) {
         let value = config[*key]
             .as_str()

@@ -41,6 +41,19 @@ use crate::services::client::SubscribeIpStat;
 use crate::services::guest::plan_transfer_to_bytes;
 use crate::services::statistical::start_of_day_cst;
 
+fn node_write_error(err: sqlx::Error) -> AppError {
+    match err.as_database_error().and_then(|e| e.constraint()) {
+        Some("xb_listener_unique") => AppError::validation("此主机的同协议监听端口已被占用"),
+        Some("xb_listener_range" | "v2_server_relay_port_check") => {
+            AppError::validation("服务端口和中继端口须在 1 到 65535 之间")
+        }
+        Some("xb_listener_relay") => {
+            AppError::validation("请先关联主机，且中继端口不能与 TCP 服务端口或连接端口重叠")
+        }
+        _ => AppError::from(err),
+    }
+}
+
 fn is_pg_foreign_key_violation(err: &sqlx::Error) -> bool {
     matches!(
         err,
@@ -859,11 +872,9 @@ impl AdminStore for PgRedisAdminStore {
                     if let Some(ref kw) = q.keyword {
                         if !kw.trim().is_empty() {
                             let pat = format!("%{}%", escape_like_pattern(kw.trim()));
-                            $qb.push(" AND (a.uri ILIKE ");
-                            $qb.push_bind(pat.clone());
-                            $qb.push(" ESCAPE '\\' OR CAST(a.request_data AS TEXT) ILIKE ");
+                            $qb.push(" AND a.action ILIKE ");
                             $qb.push_bind(pat);
-                            $qb.push(" ESCAPE '\\')");
+                            $qb.push(" ESCAPE '\\'");
                         }
                     }
                 };
@@ -2214,7 +2225,7 @@ impl AdminStore for PgRedisAdminStore {
                 .bind(s.enabled)
                 .bind(id).bind(s.relay_port.is_some()).bind(s.relay_port.flatten())
                 .execute(&self.db)
-                .await?;
+                .await.map_err(node_write_error)?;
                 if res.rows_affected() == 0 {
                     return Err(AppError::business(404, 400202, "服务器不存在"));
                 }
@@ -2259,7 +2270,8 @@ impl AdminStore for PgRedisAdminStore {
                 .bind(s.enabled)
                 .bind(s.relay_port.flatten())
                 .execute(&self.db)
-                .await?;
+                .await
+                .map_err(node_write_error)?;
             }
             Ok(true)
         })
@@ -2290,7 +2302,11 @@ impl AdminStore for PgRedisAdminStore {
             }
             qb.push(" WHERE id = ");
             qb.push_bind(id);
-            let res = qb.build().execute(&self.db).await?;
+            let res = qb
+                .build()
+                .execute(&self.db)
+                .await
+                .map_err(node_write_error)?;
             if res.rows_affected() == 0 {
                 return Err(AppError::business(404, 400202, "服务器不存在"));
             }
@@ -2357,7 +2373,7 @@ impl AdminStore for PgRedisAdminStore {
             .bind(s.custom_outbounds)
             .bind(s.custom_routes)
             .bind(s.cert_config)
-            .bind(s.enabled)
+            .bind(false) // Copies start disabled until assigned a free listener.
             .bind(s.sort)
             .execute(&self.db)
             .await?;
@@ -2421,7 +2437,11 @@ impl AdminStore for PgRedisAdminStore {
             qb.push(" WHERE id = ANY(");
             qb.push_bind(list);
             qb.push(")");
-            let res = qb.build().execute(&self.db).await?;
+            let res = qb
+                .build()
+                .execute(&self.db)
+                .await
+                .map_err(node_write_error)?;
             Ok(res.rows_affected())
         })
     }

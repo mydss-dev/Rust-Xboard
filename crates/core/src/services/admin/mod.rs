@@ -225,12 +225,43 @@ pub fn sanitize_audit_payload(value: &Value) -> Value {
             let mut out = Map::new();
             for (k, v) in map {
                 let lower = k.to_ascii_lowercase();
-                let is_sensitive = lower == "key"
-                    || lower.ends_with("_key")
-                    || lower.contains("password")
-                    || lower.contains("token")
-                    || lower.contains("secret")
-                    || lower.contains("api_key");
+                let field: String = lower
+                    .chars()
+                    .filter(|c| c.is_ascii_alphanumeric())
+                    .collect();
+                let is_sensitive = lower.ends_with("_key")
+                    || field.starts_with("subscribetemplate")
+                    || matches!(
+                        field.as_str(),
+                        "key"
+                            | "pwd"
+                            | "psk"
+                            | "uuid"
+                            | "signature"
+                            | "emailusername"
+                            | "recoverycode"
+                            | "recoverycodes"
+                    )
+                    || [
+                        "password",
+                        "passwd",
+                        "passphrase",
+                        "token",
+                        "secret",
+                        "credential",
+                        "privatekey",
+                        "apikey",
+                        "accesskey",
+                        "signingkey",
+                        "certificatekey",
+                        "certkey",
+                        "keycontent",
+                        "authorization",
+                        "cookie",
+                        "webhookurl",
+                    ]
+                    .iter()
+                    .any(|part| field.contains(*part));
                 if is_sensitive {
                     continue;
                 }
@@ -241,6 +272,74 @@ pub fn sanitize_audit_payload(value: &Value) -> Value {
         Value::Array(items) => Value::Array(items.iter().map(sanitize_audit_payload).collect()),
         other => other.clone(),
     }
+}
+
+/// Apply the same exclusions on write, on import and when reading old rows.
+pub(crate) fn clean_audit_record(action: &str, uri: &mut String, data: &mut Option<Value>) {
+    let action = action
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .replace('-', "_")
+        .to_ascii_lowercase();
+    let Some(mut body) = data.take().filter(|v| v.is_object() || v.is_array()) else {
+        if let Some(i) = uri.find('?') {
+            uri.truncate(i);
+        }
+        return;
+    };
+    if let Some(i) = uri.find('?') {
+        if let Some(obj) = body.as_object_mut() {
+            for (key, _) in url::form_urlencoded::parse(uri[i + 1..].as_bytes()) {
+                obj.remove(key.split('[').next().unwrap_or_default());
+            }
+        }
+        uri.truncate(i);
+    }
+    fn scrub(v: &mut Value, action: &str) {
+        match v {
+            Value::Object(map) => {
+                map.retain(|key, _| {
+                    let field = key
+                        .split('[')
+                        .next()
+                        .unwrap_or_default()
+                        .to_ascii_lowercase()
+                        .replace(['-', '_'], "");
+                    match field.as_str() {
+                        "config" => !matches!(
+                            action.split('.').next(),
+                            Some("payment" | "theme" | "plugin")
+                        ),
+                        "subject" | "content" | "body" => !matches!(
+                            action,
+                            "subscription_template.save" | "mail_template.save" | "user.sendmail"
+                        ),
+                        "code" | "useremail" => action != "gift_card.usages",
+                        "keyword" => !matches!(
+                            action,
+                            "gift_card.codes"
+                                | "gift_card.templates"
+                                | "ticket.fetch"
+                                | "coupon.fetch"
+                        ),
+                        _ => true,
+                    }
+                });
+                for child in map.values_mut() {
+                    scrub(child, action);
+                }
+            }
+            Value::Array(items) => {
+                for child in items {
+                    scrub(child, action);
+                }
+            }
+            _ => {}
+        }
+    }
+    scrub(&mut body, &action);
+    *data = Some(sanitize_audit_payload(&body));
 }
 
 /// Placeholder returned in place of a configured secret in admin read responses
@@ -785,7 +884,8 @@ impl AdminService {
         }
     }
 
-    pub async fn record_audit_log(&self, log: NewAuditLog) -> AppResult<()> {
+    pub async fn record_audit_log(&self, mut log: NewAuditLog) -> AppResult<()> {
+        clean_audit_record(&log.action, &mut log.uri, &mut log.request_data);
         self.store.insert_audit_log(&log).await
     }
 
@@ -1914,7 +2014,10 @@ impl AdminService {
     }
 
     pub async fn get_audit_log(&self, query: &AuditLogQuery) -> AppResult<AuditLogPageDto> {
-        let (data, total) = self.store.query_audit_logs(query).await?;
+        let (mut data, total) = self.store.query_audit_logs(query).await?;
+        for item in &mut data {
+            clean_audit_record(&item.action, &mut item.uri, &mut item.request_data);
+        }
         Ok(AuditLogPageDto { data, total })
     }
 
@@ -5531,6 +5634,35 @@ mod tests {
                 validate_config_url_value(key, "https://user:pass@panel.example.com/hook").is_err(),
                 "{key} must still reject a credential-embedded URL"
             );
+        }
+    }
+
+    #[test]
+    fn xb_audit_log_fields() {
+        for (action, record) in [
+            (
+                "payment.save:failed:422",
+                json!({"config":{"opaque":"private"},"config[key]":"private"}),
+            ),
+            (
+                "user.sendMail",
+                json!({"body":"private","subject":"private"}),
+            ),
+            ("subscription_template.save", json!({"content":"private"})),
+            ("mail_template.save", json!({"content":"private"})),
+            (
+                "gift_card.usages",
+                json!({"code":"private","user_email":"private"}),
+            ),
+            ("ticket.fetch", json!({"keyword":"private"})),
+        ] {
+            let mut uri = String::from("/test?probe=private");
+            let mut data = Some(
+                json!({"probe":"private","safe":1,"nested":[record,{"apiKey":"private","authorization":"private"}]}),
+            );
+            clean_audit_record(action, &mut uri, &mut data);
+            assert_eq!(uri, "/test");
+            assert_eq!(data, Some(json!({"safe":1,"nested":[{},{}]})));
         }
     }
 

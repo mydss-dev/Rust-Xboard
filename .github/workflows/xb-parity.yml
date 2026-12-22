@@ -38,6 +38,8 @@ jobs:
           export XBOARD_RELAY_ISSUER_CERT_FILE="$RUNNER_TEMP/ca.crt" XBOARD_RELAY_ISSUER_KEY_FILE="$RUNNER_TEMP/ca.key" XB_CSR="$RUNNER_TEMP/node.csr"
           openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=fixture -addext basicConstraints=critical,CA:TRUE -days 730 -keyout "$XBOARD_RELAY_ISSUER_KEY_FILE" -out "$XBOARD_RELAY_ISSUER_CERT_FILE"
           openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -subj /CN=node-77.relay.invalid -keyout "$RUNNER_TEMP/node.key" -out "$XB_CSR"
+          export XB_BUNDLE="$RUNNER_TEMP/xb-fixture"
+          python3 tools/migrate/export_mysql.py --dump tools/migrate/tests/xb_fixture.sql --out "$XB_BUNDLE"
           cargo test --locked -p xboard-api --lib xb_postgres_contracts -- --ignored --nocapture
       - name: Rust tests
         timeout-minutes: 12
@@ -50,4 +52,3 @@ jobs:
           python3 -m pip install bcrypt
           python3 -m unittest discover -s tests
           python3 -m unittest test_verify
-

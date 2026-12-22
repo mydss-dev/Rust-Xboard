@@ -4567,7 +4567,10 @@ impl OpsCliStore for PgRedisOpsCliStore {
                 if trunc {
                     summary.strings_truncated += 1;
                 }
-                let (uri, trunc) = truncate_varchar(&al.uri, 512);
+                let mut uri = al.uri.clone();
+                let mut audit_data = normalize_json_nullable(&al.request_data);
+                crate::services::admin::clean_audit_record(&al.action, &mut uri, &mut audit_data);
+                let (uri, trunc) = truncate_varchar(&uri, 512);
                 if trunc {
                     summary.strings_truncated += 1;
                 }
@@ -4605,7 +4608,7 @@ impl OpsCliStore for PgRedisOpsCliStore {
                 .bind(&action)
                 .bind(&method)
                 .bind(&uri)
-                .bind(normalize_json_nullable(&al.request_data).map(sqlx::types::Json))
+                .bind(audit_data.map(sqlx::types::Json))
                 .bind(ip)
                 .bind(c_at)
                 .bind(u_at)

@@ -13,17 +13,31 @@ async fn xb_postgres_contracts() {
     let ctx = CoreContext::bootstrap(cfg).await.unwrap();
     let db = ctx.db.clone();
     let s = AppState::from_core(ctx);
-    sqlx::raw_sql(r#"
- INSERT INTO v2_server_group(id,name) VALUES(7,'test');
- INSERT INTO v2_user(id,email,password,uuid,token,group_id,transfer_enable) VALUES(91,'xb@invalid.test','disabled',gen_random_uuid(),'fixture-token',7,100000);
- INSERT INTO v2_server_machine(id,name,token,upgrade_capable) VALUES(1,'test','machine-test',true);
- INSERT INTO v2_server(id,name,type,host,port,server_port,machine_id,group_ids,route_ids,relay_port,rate_bps)
- VALUES(77,'src','vless','src.example.org','443',443,1,'[7]','[1,2]',NULL,10000),
- (88,'exit','vless','exit.example.org','8443',8443,1,'[7]','[]',8765,20000);
- INSERT INTO v2_server_route(id,remarks,match,action,exit_node_id,exit_user_id) VALUES
- (1,'test','["example.org"]','proxy_relay',88,NULL),
- (2,'test','["example.net"]','proxy_node',88,91);
- "#).execute(&db).await.unwrap();
+    let bundle = std::path::PathBuf::from(std::env::var("XB_BUNDLE").unwrap());
+    for _ in 0..2 {
+        let summary = s
+            .core
+            .as_ref()
+            .unwrap()
+            .ops_cli
+            .migrate_from_v2b_dir(&bundle, false)
+            .await
+            .unwrap();
+        assert_eq!(summary.bundle_format_version, 2);
+    }
+    let row:(i64,i64,i64,bool,i64)=sqlx::query_as("SELECT (SELECT balance FROM v2_user WHERE id=91),(SELECT count(*) FROM v2_server),(SELECT total_amount FROM v2_order WHERE id=90),(SELECT coupon_use_reserved FROM v2_order WHERE id=90),(SELECT active_id FROM xb_slots WHERE kind='subscription' AND slot='stash')").fetch_one(&db).await.unwrap();
+    assert_eq!(row, (1500, 3, 990, true, 32));
+    assert_eq!(
+        sqlx::query_as::<_, (i64, i64)>(
+            "SELECT u,d FROM identity_relay_user_usage WHERE node_id=88 AND user_id=91"
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        (300, 600)
+    );
+    check_listeners(&db).await;
+    check_income(&db).await;
     let auth = |id: &str| NodeAuthQuery {
         machine_id: Some(1),
         token: Some("machine-test".into()),
@@ -65,6 +79,14 @@ async fn xb_postgres_contracts() {
         .await
         .unwrap();
     assert_eq!(cfg["routes"][0]["action_value"], "xboard-relay-88");
+    relay::run(
+        &db,
+        &dst,
+        4,
+        json!({"session_id":"e2406f00-d0ce-4080-92d9-080293fcd867","users":{"91":[300,600]}}),
+    )
+    .await
+    .unwrap();
     let sid = Uuid::new_v4();
     let sample = |u, d| json!({"session_id":sid,"users":{"91":[u,d]}});
     assert!(relay::run(&db, &src, 4, sample(4, 5)).await.is_err());
@@ -141,4 +163,114 @@ async fn xb_postgres_contracts() {
             input["content"]
         );
     }
+}
+
+async fn check_listeners(db: &sqlx::PgPool) {
+    use xboard_core::{
+        redis_pool::RuntimeRedisCache,
+        services::admin::{pg_store::PgRedisAdminStore, store::AdminStore},
+    };
+    let store = PgRedisAdminStore::new(db.clone(), RuntimeRedisCache::disabled());
+    store.copy_server(77).await.unwrap();
+    let draft: i64 =
+        sqlx::query_scalar("SELECT id FROM v2_server WHERE NOT enabled AND name='src'")
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert!(
+        store
+            .quick_update_server(draft, None, None, Some(true))
+            .await
+            .is_err()
+    );
+    sqlx::query(
+        "UPDATE v2_server SET protocol_settings='{\"network\":\"mkcp\"}',enabled=true WHERE id=$1",
+    )
+    .bind(draft)
+    .execute(db)
+    .await
+    .unwrap();
+    for change in [
+        "protocol_settings='{}'",
+        "server_port=0",
+        "relay_port=443",
+        "relay_port=8765",
+        "port='6000-6200',relay_port=6010",
+    ] {
+        let statement = format!("UPDATE v2_server SET {change} WHERE id=$1");
+        assert!(
+            sqlx::query(&statement)
+                .bind(draft)
+                .execute(db)
+                .await
+                .is_err(),
+            "{change}"
+        );
+    }
+    sqlx::query(
+        "UPDATE v2_server SET enabled=false,protocol_settings='{}',server_port=9090 WHERE id=$1",
+    )
+    .bind(draft)
+    .execute(db)
+    .await
+    .unwrap();
+    store.copy_server(draft).await.unwrap();
+    let other: i64 =
+        sqlx::query_scalar("SELECT id FROM v2_server WHERE id<>$1 AND NOT enabled AND name='src'")
+            .bind(draft)
+            .fetch_one(db)
+            .await
+            .unwrap();
+    assert!(
+        store
+            .batch_update_servers(&[draft, other], None, Some(true), None)
+            .await
+            .is_err()
+    );
+    assert_eq!(
+        sqlx::query_scalar::<_, i64>(
+            "SELECT count(*) FROM v2_server WHERE server_port=9090 AND enabled"
+        )
+        .fetch_one(db)
+        .await
+        .unwrap(),
+        0
+    );
+    let (a, b) = tokio::join!(
+        store.quick_update_server(draft, None, None, Some(true)),
+        store.quick_update_server(other, None, None, Some(true))
+    );
+    assert_ne!(a.is_ok(), b.is_ok());
+    sqlx::query("DELETE FROM v2_server WHERE id IN ($1,$2)")
+        .bind(draft)
+        .bind(other)
+        .execute(db)
+        .await
+        .unwrap();
+}
+async fn check_income(db: &sqlx::PgPool) {
+    use chrono::{Duration, TimeZone, Utc};
+    use xboard_core::services::statistical::{PgStatisticalStore, StatisticalStore};
+    let start = Utc.with_ymd_and_hms(2026, 11, 30, 16, 0, 0).unwrap();
+    for (name, paid, status) in [
+        ("before", Some(start - Duration::seconds(1)), 3i16),
+        ("after", Some(start), 3),
+        ("missing", None, 3),
+        ("cancel", Some(start), 2),
+    ] {
+        sqlx::query("INSERT INTO v2_order(user_id,plan_id,type,period,trade_no,total_amount,status,created_at,paid_at) VALUES(91,9,1,'monthly',$1,510,$2,$3,$4)").bind(name).bind(status).bind(start).bind(paid).execute(db).await.unwrap();
+    }
+    let store = PgStatisticalStore::new(db.clone());
+    let now = start + Duration::hours(1);
+    let agg = store.aggregate_daily_stat(start, now).await.unwrap();
+    let dashboard = store.load_dashboard_snapshot(now).await.unwrap();
+    assert_eq!((agg.paid_count, agg.paid_total), (1, 510));
+    assert_eq!(
+        (
+            dashboard.today_income,
+            dashboard.current_month_income,
+            dashboard.last_month_income
+        ),
+        (510, 510, 510)
+    );
 }

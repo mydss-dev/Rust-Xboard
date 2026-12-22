@@ -106,6 +106,8 @@ async fn apply_all_migrations(pool: &sqlx::PgPool) {
         M9_QUEUE_INDEX_DEDUP,
         M10_PAYMENT_ATTEMPT_CURRENCY,
         M11_PLAN_FORCE_UPDATE,
+        include_str!("../../../migrations/20261222000001_xb.sql"),
+        include_str!("../../../migrations/20261222000002_listener_ports.sql"),
     ] {
         sqlx::raw_sql(sql)
             .execute(pool)

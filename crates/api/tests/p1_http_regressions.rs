@@ -887,9 +887,7 @@ async fn p1_http_cancelled_late_callback_and_recheckout_disabled_channel_flows()
     .await;
     assert_eq!(st_new_disabled, StatusCode::BAD_REQUEST);
 
-    // In-flight signed callback from disabled Channel A must NOT settle (F-07):
-    // a disabled channel is a kill-switch — the callback is rejected, the order
-    // stays PENDING, and nothing is recorded as a reconciliation.
+    // The signed payment for a recorded checkout can complete after retirement.
     let uri_a = sign_epay_notify_uri(
         "epay-a-uuid",
         "key_channel_a",
@@ -897,24 +895,6 @@ async fn p1_http_cancelled_late_callback_and_recheckout_disabled_channel_flows()
         "CB-SWITCH-A",
         "10.00",
     );
-    let (st_a, body_a) = send_req(&app, "GET", &uri_a, None, None).await;
-    assert_eq!(st_a, StatusCode::BAD_REQUEST);
-    assert!(body_a.contains("gate is not enable"));
-    {
-        let db = harness.db.lock().await;
-        let ord = db.orders.iter().find(|o| o.id == 10).unwrap();
-        assert_eq!(ord.status, Order::STATUS_PENDING);
-        assert_eq!(ord.payment_id, Some(2));
-        assert!(db.reconciliations.is_empty());
-    }
-
-    // Replaying the exact same rejected callback is still rejected, still 0 reconciliations
-    let (st_a_retry, _) = send_req(&app, "GET", &uri_a, None, None).await;
-    assert_eq!(st_a_retry, StatusCode::BAD_REQUEST);
-    assert!(harness.db.lock().await.reconciliations.is_empty());
-
-    // Explicit draining permits signed callbacks while checkout stays closed.
-    harness.db.lock().await.payments[0].config.0["settle_inflight_when_disabled"] = json!(true);
     let (bad, _) = send_req(
         &app,
         "GET",
@@ -924,7 +904,15 @@ async fn p1_http_cancelled_late_callback_and_recheckout_disabled_channel_flows()
     )
     .await;
     assert_ne!(bad, StatusCode::OK);
-    assert!(!harness.db.lock().await.payments[0].enable);
+    {
+        let db = harness.db.lock().await;
+        assert!(!db.payments[0].enable);
+        assert_eq!(
+            db.orders.iter().find(|o| o.id == 10).unwrap().status,
+            Order::STATUS_PENDING
+        );
+        assert!(db.reconciliations.is_empty());
+    }
     let (st_a, body_a) = send_req(&app, "GET", &uri_a, None, None).await;
     assert_eq!(st_a, StatusCode::OK);
     assert_eq!(body_a, "success");
