@@ -9,6 +9,32 @@ assert origin.startswith("http://127.0.0.1:")
 email = "xb@example.org"
 
 
+def check_templates(page):
+    """Save inactive variants only. Verify the persisted text in a fresh editor."""
+    for kind, body, edit in [
+        ("subscription", '{"outbounds":[]}', "编辑"),
+        ("mail", "<p>{{code}}</p>", "编辑模板"),
+    ]:
+        page.goto(f"/fixture/{kind}-templates")
+        name = f"xb-browser-{kind}"
+        page.get_by_role("button", name="新增模板", exact=True).click()
+        editor = page.get_by_role("dialog")
+        editor.locator('input[aria-label="模板名称"]').fill(name)
+        if kind == "mail":
+            editor.locator("#mail-subject").fill("XB test")
+        editor.locator("textarea").fill(body)
+        editor.get_by_role("button", name="保存模板", exact=True).click()
+        editor.wait_for(state="hidden")
+        page.reload()
+        row = page.locator("tbody tr").filter(has_text=name)
+        row.locator("button[aria-label]").first.click()
+        page.get_by_role("menuitem", name=edit, exact=True).click()
+        assert editor.locator("textarea").input_value() == body
+        if kind == "mail":
+            assert editor.locator("#mail-subject").input_value() == "XB test"
+        print(kind, "template saved, reloaded and reopened", flush=True)
+
+
 def exercise(browser, admin):
     context = browser.new_context(base_url=origin)
     page = context.new_page()
@@ -39,9 +65,13 @@ def exercise(browser, admin):
             page.locator('a[href="/fixture/orders"]').first.click()
             page.locator("tbody").get_by_text("xb-import", exact=True).first.wait_for()
             page.locator("tbody").get_by_text("9.90", exact=True).first.wait_for()
+            page.goto("/fixture/nodes")
+            page.get_by_text("src", exact=True).first.wait_for()
+            check_templates(page)
             expected = {"/api/v2/" + endpoint for endpoint in (
                 "passport/auth/login", "user/info", "fixture/server/group/fetch",
-                "fixture/user/fetch", "fixture/order/fetch")}
+                "fixture/user/fetch", "fixture/order/fetch", "fixture/server/manage/getNodes",
+                "fixture/subscription/template/save", "fixture/mail/template/save")}
         else:
             page.wait_for_url("**/dashboard")
             # The header also shows the subscribed plan. Wait for the catalogue itself.
