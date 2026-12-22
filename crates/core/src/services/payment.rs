@@ -350,7 +350,7 @@ impl PaymentService {
     /// driver from new checkouts but still lets already-created orders
     /// settle (assessment §2: "verify_notify keeps settling in-flight
     /// checkouts"). The *channel* kill-switch is separate: `verify_notify`
-    /// rejects callbacks when the `v2_payment` channel itself is disabled
+    /// rejects callbacks for disabled channels unless explicitly opted into draining
     /// (F-07).
     pub async fn pay(
         &self,
@@ -458,12 +458,7 @@ impl PaymentService {
     /// Strictly enforces:
     /// 1. Payment row exists by `uuid`
     /// 2. `method` matches configured `payment.payment` (prevents driver spoofing)
-    /// 3. Channel is enabled (`enable == true`) — F-07: disabling a channel is the
-    ///    admin's incident-response kill-switch (mirrors upstream
-    ///    `PaymentService::notify`: `if (!$this->config['enable']) throw new
-    ///    ApiException('gate is not enable')`). In-flight checkouts on a disabled
-    ///    channel do NOT settle; their orders time out after the 2 h window and a
-    ///    later verified callback lands in reconciliation instead.
+    /// 3. A disabled channel must explicitly opt in to processing in-flight callbacks.
     /// 4. Cryptographic signature verification passes against `payment.config`
     ///
     /// Downstream `OrderService::mark_paid_and_open_verified` strictly verifies that `payment.id`
@@ -484,7 +479,14 @@ impl PaymentService {
             return Err(AppError::business(400, 400, "payment method mismatch"));
         }
 
-        if !payment.enable {
+        if !payment.enable
+            && payment
+                .config
+                .0
+                .get("settle_inflight_when_disabled")
+                .and_then(|v| v.as_bool())
+                != Some(true)
+        {
             return Err(AppError::business(400, 400, "gate is not enable"));
         }
 

@@ -148,6 +148,7 @@ pub async fn execute_subscribe(
     peer_ip: Option<IpAddr>,
     is_head: bool,
 ) -> Result<Response, ApiError> {
+    let public_origin = crate::extractors::public_subscription_origin(state, headers).await?;
     let effective_token = route_token.or(query.token.as_deref());
     let user_agent = headers
         .get(USER_AGENT)
@@ -296,7 +297,16 @@ pub async fn execute_subscribe(
         }
     }
 
-    let (host_hdr, origin) = resolve_request_origin(headers, peer_ip, &state.trusted_proxies);
+    let (request_host, request_origin) =
+        resolve_request_origin(headers, peer_ip, &state.trusted_proxies);
+    let host_hdr = public_origin
+        .as_deref()
+        .and_then(|raw| raw.split_once("://").map(|(_, h)| h))
+        .or(request_host);
+    let origin = public_origin
+        .as_ref()
+        .or(request_origin.as_ref())
+        .map(String::as_str);
 
     let ua_or_flag = query
         .flag
@@ -309,7 +319,7 @@ pub async fn execute_subscribe(
     if is_head {
         let Some(ctx) = state
             .client_service()?
-            .prepare_subscription_head(effective_token, host_hdr, origin.as_deref())
+            .prepare_subscription_head(effective_token, host_hdr, origin)
             .await?
         else {
             if let (Some(client_svc), Some((event_id, _))) = (&client_svc, risk) {
@@ -363,7 +373,7 @@ pub async fn execute_subscribe(
 
     let Some(ctx) = state
         .client_service()?
-        .prepare_subscription(effective_token, host_hdr, origin.as_deref())
+        .prepare_subscription(effective_token, host_hdr, origin)
         .await?
     else {
         if let (Some(client_svc), Some((event_id, _))) = (&client_svc, risk) {

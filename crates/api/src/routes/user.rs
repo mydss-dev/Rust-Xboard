@@ -33,7 +33,7 @@ use xboard_core::services::user::{
     UserServerFetchResponse, UserSubscribeDto, UserTransferRequest, UserUpdateRequest,
 };
 
-use crate::extractors::{AuthUser, ClientIp, FlexibleBody, RequestHostOrigin, RequestOrigin};
+use crate::extractors::{AuthUser, ClientIp, FlexibleBody, RequestHostOrigin, SubscriptionOrigin};
 use crate::response::{ApiEnvelope, ApiResult};
 use crate::state::AppState;
 
@@ -71,7 +71,7 @@ pub async fn user_info(
 pub async fn user_reset_security(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
-    RequestOrigin(origin): RequestOrigin,
+    SubscriptionOrigin(origin): SubscriptionOrigin,
 ) -> ApiResult<Json<ApiEnvelope<String>>> {
     let url = state
         .user_center_service()?
@@ -169,7 +169,7 @@ pub async fn user_update(
 pub async fn user_get_subscribe(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
-    RequestOrigin(origin): RequestOrigin,
+    SubscriptionOrigin(origin): SubscriptionOrigin,
 ) -> ApiResult<Json<ApiEnvelope<UserSubscribeDto>>> {
     let sub = state
         .user_center_service()?
@@ -1022,7 +1022,7 @@ pub async fn notice_popup(
 pub async fn knowledge_fetch(
     State(state): State<AppState>,
     AuthUser(user): AuthUser,
-    RequestOrigin(origin): RequestOrigin,
+    SubscriptionOrigin(origin): SubscriptionOrigin,
     Query(query): Query<KnowledgeFetchQuery>,
 ) -> ApiResult<Json<ApiEnvelope<KnowledgeFetchResponse>>> {
     let res = state

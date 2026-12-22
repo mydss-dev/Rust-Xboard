@@ -27,6 +27,7 @@ fn field(
         .cloned()
         .unwrap_or_else(|| Value::String(String::new()));
     PaymentFormFieldDto {
+        required: false,
         field_type: field_type.to_string(),
         label: label.to_string(),
         placeholder: String::new(),
@@ -417,7 +418,73 @@ pub fn payment_driver_form(
         }
     }
 
+    for key in mandatory_fields(canonical) {
+        if let Some(field) = map.get_mut(*key) {
+            field.required = true;
+        }
+    }
     Ok(map)
+}
+
+fn mandatory_fields(method: &str) -> &'static [&'static str] {
+    match method {
+        "EPay" => &["url", "pid", "key"],
+        "BTCPay" => &[
+            "btcpay_url",
+            "btcpay_storeId",
+            "btcpay_api_key",
+            "btcpay_webhook_key",
+        ],
+        _ => &[],
+    }
+}
+
+pub(crate) fn validate_saved_config(method: &str, config: &Value) -> AppResult<()> {
+    if config
+        .get("settle_inflight_when_disabled")
+        .is_some_and(|v| !v.is_boolean())
+    {
+        return Err(AppError::validation("旧单结算选项必须是布尔值"));
+    }
+    for key in mandatory_fields(method) {
+        let value = config[*key]
+            .as_str()
+            .map(str::trim)
+            .filter(|s| !s.is_empty() && *s != crate::services::admin::MASKED_SECRET)
+            .ok_or_else(|| AppError::validation(format!("{method} 缺少必填参数 {key}")))?;
+        if matches!(*key, "url" | "btcpay_url") {
+            let url = crate::security::validate_public_http_url(value, true)?;
+            if *key == "btcpay_url"
+                && (!value.ends_with('/') || url.query().is_some() || url.fragment().is_some())
+            {
+                return Err(AppError::validation(
+                    "BTCPay 服务地址须以 / 结尾且不含查询或片段",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn xb_payment_config_contract() {
+    let mut cfg = json!({"url":"https://pay.example.org","pid":"11","key":"test"});
+    assert!(validate_saved_config("EPay", &cfg).is_ok());
+    cfg["key"] = json!("  ");
+    assert!(validate_saved_config("EPay", &cfg).is_err());
+    let mut cfg = json!({"btcpay_url":"https://btc.example.org/","btcpay_storeId":"a","btcpay_api_key":"b","btcpay_webhook_key":"c"});
+    assert!(validate_saved_config("BTCPay", &cfg).is_ok());
+    for url in [
+        "https://btc.example.org",
+        "https://user@btc.example.org/",
+        "https://btc.example.org/?a=/",
+        "http://127.0.0.1/",
+    ] {
+        cfg["btcpay_url"] = json!(url);
+        assert!(validate_saved_config("BTCPay", &cfg).is_err());
+    }
+    let fields = payment_driver_form("epay", None).unwrap();
+    assert!(fields["key"].required && !fields["type"].required);
 }
 
 /// Typed manifest config schema for a payment driver, derived from the

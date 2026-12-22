@@ -129,6 +129,52 @@ where
 #[derive(Debug, Clone, Default)]
 pub struct RequestOrigin(pub Option<String>);
 
+/// A forwarded public entry is accepted only when it matches a configured URL.
+pub(crate) async fn public_subscription_origin(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<Option<String>, AppError> {
+    let mut entries = headers.get_all("x-xboard-public-origin").iter();
+    let Some(header) = entries.next() else {
+        return Ok(None);
+    };
+    let reject = || AppError::validation("无效的公开订阅入口");
+    if entries.next().is_some() {
+        return Err(reject());
+    }
+    let raw = header.to_str().map_err(|_| reject())?;
+    let core = state.core.as_ref().ok_or_else(reject)?;
+    let mut bases = core.settings.get_string("subscribe_url", "").await?;
+    if bases.trim().is_empty() {
+        bases = core.settings.get_string("app_url", "").await?;
+    }
+    xboard_core::services::subscription_origin::configured(&bases, raw)?.ok_or_else(reject)?;
+    Ok(Some(
+        url::Url::parse(raw)
+            .map_err(|_| reject())?
+            .origin()
+            .ascii_serialization(),
+    ))
+}
+
+pub struct SubscriptionOrigin(pub Option<String>);
+impl<S> FromRequestParts<S> for SubscriptionOrigin
+where
+    AppState: FromRef<S>,
+    S: Send + Sync,
+{
+    type Rejection = ApiError;
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        if let Some(origin) =
+            public_subscription_origin(&AppState::from_ref(state), &parts.headers).await?
+        {
+            return Ok(Self(Some(origin)));
+        }
+        let Ok(origin) = RequestOrigin::from_request_parts(parts, state).await;
+        Ok(Self(origin.0))
+    }
+}
+
 impl<S> FromRequestParts<S> for RequestOrigin
 where
     AppState: FromRef<S>,

@@ -913,8 +913,18 @@ async fn p1_http_cancelled_late_callback_and_recheckout_disabled_channel_flows()
     assert_eq!(st_a_retry, StatusCode::BAD_REQUEST);
     assert!(harness.db.lock().await.reconciliations.is_empty());
 
-    // Re-enable Channel A: the same in-flight callback now settles the order.
-    harness.db.lock().await.payments[0].enable = true;
+    // Explicit draining permits signed callbacks while checkout stays closed.
+    harness.db.lock().await.payments[0].config.0["settle_inflight_when_disabled"] = json!(true);
+    let (bad, _) = send_req(
+        &app,
+        "GET",
+        &uri_a.replace("CB-SWITCH-A", "CB-TAMPERED"),
+        None,
+        None,
+    )
+    .await;
+    assert_ne!(bad, StatusCode::OK);
+    assert!(!harness.db.lock().await.payments[0].enable);
     let (st_a, body_a) = send_req(&app, "GET", &uri_a, None, None).await;
     assert_eq!(st_a, StatusCode::OK);
     assert_eq!(body_a, "success");

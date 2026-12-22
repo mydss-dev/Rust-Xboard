@@ -483,8 +483,12 @@ pub fn build_subscribe_url(
             .filter(|s| !s.is_empty())
             .collect();
         if !candidates.is_empty() {
-            let idx = rand::rng().random_range(0..candidates.len());
-            let selected = replace_subscribe_url_pattern(candidates[idx]);
+            if let Some(origin) = request_origin
+                && let Some(base) = super::subscription_origin::configured(raw_list, origin)?
+            {
+                return Ok(format!("{base}{path}"));
+            }
+            let selected = replace_subscribe_url_pattern(candidates[0]);
             return Ok(format!("{}{path}", selected.trim_end_matches('/')));
         }
     }

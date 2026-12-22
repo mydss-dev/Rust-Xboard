@@ -3426,9 +3426,12 @@ impl AdminService {
                     .ok_or_else(|| AppError::business(404, 400202, "订阅计划不存在"))?;
                 spec.plan_id = Some(Some(plan.id));
                 spec.group_id = Some(plan.group_id);
-            } else {
+            } else if existing.user.plan_id.is_some() {
                 spec.plan_id = Some(None);
                 spec.group_id = Some(None);
+                spec.transfer_enable = Some(0);
+                spec.speed_limit = Some(None);
+                spec.device_limit = Some(None);
             }
         }
 
@@ -4898,6 +4901,7 @@ impl AdminService {
             stored_cfg.as_ref(),
         );
 
+        crate::plugins::forms::validate_saved_config(canonical_method, &config)?;
         let spec = NormalizedPaymentSave {
             id: req.id,
             uuid: random_alphanum(8),

@@ -1958,6 +1958,8 @@ pub struct PaymentFormRequest {
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct PaymentFormFieldDto {
+    #[serde(default)]
+    pub required: bool,
     #[serde(rename = "type")]
     pub field_type: String,
     pub label: String,

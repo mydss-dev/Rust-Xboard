@@ -17,6 +17,7 @@ pub mod plan;
 pub mod risk;
 pub mod server;
 pub mod statistical;
+pub mod subscription_origin;
 pub mod telegram;
 pub mod telegram_suite;
 pub mod theme;
