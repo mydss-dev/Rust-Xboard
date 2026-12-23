@@ -8,5 +8,5 @@ export function SiteHeader() {
   const parent = pathname === '/tickets' || pathname === '/knowledge' ? '/settings'
     : pathname === '/announcements' || pathname === '/gift-card' ? '/dashboard'
     : pathname === '/recharge' || pathname.startsWith('/settings/') ? '/settings' : null
-  return <header className='ios-header'><nav className='desktop-page-path' aria-label='页面路径'>{parent && <><Link to={parent}>{pageTitles[parent]}</Link><ChevronRight className='size-3.5'/></>}<span>{pageTitles[pathname] ?? appConfig.appName}</span></nav><div className='ml-auto'><ThemeToggle/></div></header>
+  return <header className='ios-header'>{pathname === '/dashboard' ? <h1 className='desktop-overview-title'>{pageTitles[pathname]}</h1> : <nav className='desktop-page-path' aria-label='页面路径'>{parent && <><Link to={parent}>{pageTitles[parent]}</Link><ChevronRight className='size-3.5'/></>}<span>{pageTitles[pathname] ?? appConfig.appName}</span></nav>}<div className='ml-auto'><ThemeToggle/></div></header>
 }

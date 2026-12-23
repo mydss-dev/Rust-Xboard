@@ -1,4 +1,4 @@
-import { useMemo, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { formatBytes } from '@/lib/format'
 import { trafficWindow, type TrafficDay } from '@/lib/traffic'
@@ -9,8 +9,17 @@ function dateLabel(value: string) {
   return new Date(value + 'T12:00:00').toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }
 
-export function ChartAreaInteractive({ trafficLogs, updatedAtLabel }: { trafficLogs: TrafficLog[]; updatedAtLabel: string }) {
+export function ChartAreaInteractive({ trafficLogs, updatedAtLabel, compact = false }: { trafficLogs: TrafficLog[]; updatedAtLabel: string; compact?: boolean }) {
   const mobile = useIsMobile()
+  const plotRef = useRef<SVGSVGElement>(null)
+  const [plotWidth, setPlotWidth] = useState(760)
+  useEffect(() => {
+    const plot = plotRef.current
+    if (!plot) return
+    const observer = new ResizeObserver(([entry]) => setPlotWidth(Math.max(240, Math.round(entry.contentRect.width))))
+    observer.observe(plot)
+    return () => observer.disconnect()
+  }, [])
   const [selectedRange, setSelectedRange] = useState<number | null>(null)
   const range = selectedRange ?? (mobile ? 7 : 30)
   const days = useMemo(() => trafficWindow(trafficLogs, range), [trafficLogs, range])
@@ -19,7 +28,7 @@ export function ChartAreaInteractive({ trafficLogs, updatedAtLabel }: { trafficL
   const reported = days.filter(day => day.total != null)
   const download = reported.reduce((sum, day) => sum + (day.download ?? 0), 0)
   const upload = reported.reduce((sum, day) => sum + (day.upload ?? 0), 0)
-  const width = mobile ? 360 : 760, height = mobile ? 220 : 260, left = 48, right = 12, top = 20, bottom = 30
+  const width = plotWidth, height = mobile ? 220 : compact ? 190 : 260, left = 48, right = 12, top = 20, bottom = 30
   const ceiling = Math.max(...days.flatMap(day => [day.download ?? 0, day.upload ?? 0]), 1)
   const x = (index: number) => left + index / Math.max(days.length - 1, 1) * (width - left - right)
   const y = (value: number) => top + (1 - value / ceiling) * (height - top - bottom)
@@ -49,7 +58,7 @@ export function ChartAreaInteractive({ trafficLogs, updatedAtLabel }: { trafficL
     </header>
     <dl className='traffic-totals'><div><dt><i className='traffic-dot is-download'/>下载合计</dt><dd>{reported.length ? formatBytes(download) : '—'}</dd></div><div><dt><i className='traffic-dot is-upload'/>上传合计</dt><dd>{reported.length ? formatBytes(upload) : '—'}</dd></div></dl>
     <div className='traffic-plot'>
-      <svg viewBox={'0 0 ' + width + ' ' + height} role='img' aria-label='最近流量趋势图' onPointerMove={selectPoint} onPointerDown={selectPoint}>
+      <svg ref={plotRef} viewBox={'0 0 ' + width + ' ' + height} role='img' aria-label='最近流量趋势图' onPointerMove={selectPoint} onPointerDown={selectPoint}>
         {[0, .5, 1].map(ratio => <g key={ratio}><line x1={left} x2={width - right} y1={y(ceiling * ratio)} y2={y(ceiling * ratio)} stroke='var(--border)' strokeDasharray='3 5'/><text x={left - 6} y={y(ceiling * ratio) + 4} textAnchor='end' fill='var(--muted-foreground)' fontSize='11'>{formatBytes(ceiling * ratio)}</text></g>)}
         {!!reported.length && <><path d={path('download')} stroke='var(--chart-1)' strokeWidth='2.5' fill='none'/><path d={path('upload')} stroke='var(--chart-2)' strokeWidth='2.5' fill='none'/></>}
         {days.map((day, index) => <g key={day.date}>
