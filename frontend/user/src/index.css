@@ -683,7 +683,9 @@ invite-primary{gap:24px}.invite-summary .invite-secondary{row-gap:10px;margin-bo
 .ios-wallet-bottom{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ios-wallet-meta{min-width:0;overflow-wrap:anywhere}
 .ios-wallet-meta time{display:block;margin-top:5px;font-size:11px;line-height:1.5;color:var(--muted-foreground)}
-.dashboard-subscribe-actions{min-width:0;margin-top:18px}
+.dashboard-subscribe-actions{display:flex;align-items:center;gap:8px;min-width:0;margin-top:18px}
+.dashboard-subscribe-actions>.ios-subscribe-actions{min-width:0;flex:1}
+.dashboard-subscribe-actions>[data-slot=button]{min-width:44px;min-height:44px;flex-shrink:0}
 .dashboard-overview-grid{display:grid;gap:24px;min-width:0}
 .dashboard-services{min-width:0}
 .dashboard-plan-line{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin-top:4px;min-width:0}
@@ -731,7 +733,7 @@ invite-primary{gap:24px}.invite-summary .invite-secondary{row-gap:10px;margin-bo
  .ios-wallet-top>div:first-child{min-width:160px}
  .ios-wallet-icon{background:var(--accent);color:var(--primary);flex-shrink:0}
  .dashboard-subscribe-actions{grid-area:actions;align-self:stretch;display:flex;align-items:center;margin-top:0;padding-bottom:16px;border-bottom:1px solid var(--border)}
- .dashboard-subscribe-actions>.ios-subscribe-actions{min-width:0;width:auto}
+ .dashboard-subscribe-actions>.ios-subscribe-actions{min-width:0;width:auto;flex:none}
  .dashboard-subscribe-actions [data-slot=button]{border-radius:9px;white-space:nowrap}
  .dashboard-subscribe-actions .ios-subscribe-actions>[data-variant=default]{min-width:128px;flex:none}
  .dashboard-subscribe-actions .ios-subscribe-actions>[data-variant=secondary]{width:44px;height:44px;border:1px solid var(--border);background:transparent}
@@ -795,6 +797,6 @@ invite-primary{gap:24px}.invite-summary .invite-secondary{row-gap:10px;margin-bo
  .ios-wallet-top{padding-bottom:16px}
  .ios-wallet-top::after{display:none}
  .dashboard-subscribe-actions{border:0;padding:0}
- .dashboard-subscribe-actions>.ios-subscribe-actions{width:100%}
+ .dashboard-subscribe-actions>.ios-subscribe-actions{width:auto;flex:1}
  .dashboard-subscribe-actions .ios-subscribe-actions>[data-variant=default]{flex:1}
 }
