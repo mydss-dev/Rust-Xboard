@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react'
-import { ChevronDown, Check, TicketPercent } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -16,7 +15,6 @@ export function PlanCheckoutDialog({ plan, period, periodLabel, onClose, onConfi
   onConfirm: (coupon: string) => Promise<void>
 }) {
   const amount = plan[period] ?? 0
-  const [couponOpen, setCouponOpen] = useState(false)
   const [code, setCode] = useState('')
   const [applied, setApplied] = useState<{ code: string; name: string; discount: number } | null>(null)
   const [error, setError] = useState('')
@@ -77,11 +75,10 @@ export function PlanCheckoutDialog({ plan, period, periodLabel, onClose, onConfi
       <div className='plan-checkout-body'>
         <div className='plan-checkout-plan'><span>所选套餐</span><h2>{plan.name}</h2><p>{periodLabel}</p></div>
         <div className='plan-checkout-coupon'>
-          <button type='button' className='plan-coupon-toggle' aria-expanded={couponOpen} aria-controls='checkout-coupon-field' disabled={busy} onClick={() => setCouponOpen(!couponOpen)}><TicketPercent className='size-4'/><span>{applied ? applied.name + '已应用' : '使用优惠券'}</span>{applied ? <Check className='size-4'/> : <ChevronDown className='size-4'/>}</button>
-          {couponOpen && <div id='checkout-coupon-field'>
-            <label htmlFor='checkout-coupon-code' className='sr-only'>优惠券码</label>
+          <div id='checkout-coupon-field'>
+            <label htmlFor='checkout-coupon-code' className='plan-coupon-label'>优惠券码<span>选填</span></label>
             <div className='plan-coupon-input'><Input id='checkout-coupon-code' name='coupon_code' autoComplete='off' maxLength={128} placeholder='输入优惠券码' value={code} disabled={busy} aria-describedby={error ? 'checkout-error' : undefined} onChange={event => { setCode(event.target.value); setApplied(null); setError('') }} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); void applyCoupon() } }}/><Button variant='outline' disabled={busy || !code.trim() || !unapplied} onClick={() => void applyCoupon()}>{checking ? '校验中…' : applied ? '已应用' : '应用'}</Button></div>
-          </div>}
+          </div>
         </div>
         <dl className='plan-checkout-totals'>
           <div><dt>套餐金额</dt><dd>{formatCurrency(amount)}</dd></div>
