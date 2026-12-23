@@ -17,17 +17,6 @@
 
 构建命令：npm run build:cloudflare。输出目录：dist。生产分支：master。
 
-## 可选：TG客服和群链接，目前为空
-
-| 变量 | 建议格式 |
-| --- | --- |
-| VITE_SUPPORT_TELEGRAM_CONTACT_LABEL | 客服名称或@用户名 |
-| VITE_SUPPORT_TELEGRAM_CONTACT_URL | https://t.me/实际客服用户名 |
-| VITE_SUPPORT_TELEGRAM_GROUP_LABEL | 群组显示名称 |
-| VITE_SUPPORT_TELEGRAM_GROUP_URL | https://t.me/实际群名 或 https://t.me/+实际邀请代码 |
-
-未填写时前端显示暂未配置。这四项只影响客服与群组入口，不是Telegram账号绑定开关；绑定需要后端配置机器人与is_telegram。
-
 ## 其他可选项：每项备注
 
 | 变量 | 默认/为空行为 | 用途与填写要求 |

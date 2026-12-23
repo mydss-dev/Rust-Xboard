@@ -14,13 +14,13 @@ export function navigationOwner(pathname:string){
 }
 export function desktopNavigationOwner(url:string){
  const parsed=new URL(url,'https://app.invalid')
- if(parsed.pathname==='/support'||parsed.pathname==='/tickets'||parsed.pathname==='/knowledge'||parsed.pathname==='/settings'&&parsed.searchParams.get('panel')==='support')return '/support'
+ if(parsed.pathname==='/tickets')return '/tickets'
+ if(parsed.pathname==='/knowledge')return '/knowledge'
  if(parsed.pathname==='/orders'||parsed.pathname==='/invite')return parsed.pathname
  return navigationOwner(parsed.pathname)
 }
 export function navigationLabel(url:string){
  const parsed=new URL(url,'https://app.invalid')
- if(parsed.pathname==='/settings'&&parsed.searchParams.get('panel')==='support')return '获取支持'
  if(parsed.pathname==='/settings'&&parsed.searchParams.get('panel')==='notifications')return '邮件通知'
  return rootNavigation.find(item=>item.url===parsed.pathname)?.label??pageTitles[parsed.pathname]??'返回'
 }
@@ -33,7 +33,7 @@ export function localNavigationParent(url:string):NavigationTarget|null{
 }
 export function defaultNavigationParent(pathname:string):NavigationTarget{
  if(pathname==='/announcements'||pathname==='/usage'||pathname==='/gift-card')return{url:'/dashboard',label:'总览'}
- if(pathname==='/tickets'||pathname==='/knowledge')return{url:'/support',label:'支持中心'}
+ if(pathname==='/tickets'||pathname==='/knowledge')return{url:'/settings',label:'账户'}
  return{url:'/settings',label:'账户'}
 }
 export function resolveNavigationBack(url:string,source?:string):NavigationTarget{

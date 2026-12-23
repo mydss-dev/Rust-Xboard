@@ -12,7 +12,7 @@ Use Node.js 24. From this directory run `npm ci --ignore-scripts`, `node --test 
 - Output directory: `dist`
 - Node.js: specified in `.node-version`
 - Required existing environment variables: `XBOARD_API_BASE`, `XBOARD_SUBSCRIPTION_PATH`
-- Optional public frontend configuration: `VITE_APP_NAME`, `VITE_SUPPORT_TELEGRAM_CONTACT_LABEL`, `VITE_SUPPORT_TELEGRAM_CONTACT_URL`, `VITE_SUPPORT_TELEGRAM_GROUP_LABEL`, `VITE_SUPPORT_TELEGRAM_GROUP_URL`
+- Optional public frontend configuration: `VITE_APP_NAME`
 
 Every supported variable is annotated in [`.env.example`](.env.example). See [中文变量配置表](docs/CF_VARIABLES.md) for required values, optional settings, defaults and deployment behavior. Cloudflare Pages has no separate per-variable notes field; comments belong in these source documents, not in the variable names or values.
 

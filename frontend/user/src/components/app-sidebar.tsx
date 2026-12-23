@@ -1,6 +1,6 @@
 import type { ComponentProps } from 'react'
 import { Link } from 'react-router-dom'
-import { IconCreditCard, IconDashboard, IconInnerShadowTop, IconLink, IconRoute, IconReceipt, IconPercentage, IconLifebuoy } from '@tabler/icons-react'
+import { IconBook, IconCreditCard, IconDashboard, IconInnerShadowTop, IconLink, IconRoute, IconReceipt, IconPercentage, IconTicket } from '@tabler/icons-react'
 import { NavMain } from '@/components/nav-main'
 import { NavUser } from '@/components/nav-user'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar'
@@ -21,7 +21,8 @@ export function AppSidebar(props: ComponentProps<typeof Sidebar>) {
       <NavMain label='账户服务' items={[
         { title: '订单中心', url: '/orders', icon: IconReceipt },
         { title: '邀请返利', url: '/invite', icon: IconPercentage },
-        { title: '支持中心', url: '/support', icon: IconLifebuoy },
+        { title: '工单支持', url: '/tickets', icon: IconTicket },
+        { title: '帮助文档', url: '/knowledge', icon: IconBook },
       ]}/>
     </SidebarContent>
     <SidebarFooter><NavUser user={{ name: '账户中心', email: user?.email ?? '账户', avatar: user?.avatar_url ?? undefined }} onLogout={logout}/></SidebarFooter>

@@ -1,5 +1,4 @@
 import { RechargePage } from '@/pages/recharge-page'
-import { SupportPage } from '@/pages/support-page'
 import { lazy } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppShell } from '@/components/app-shell';
@@ -54,7 +53,6 @@ export function AppRouter() {
         <Route path='/node-status' element={<NodeStatusPage />} />
         <Route path='/orders' element={<OrdersPage />} />
         <Route path='/invite' element={<InvitePage />} />
-        <Route path='/support' element={<SupportPage />} />
         <Route path='/tickets' element={<TicketsPage />} />
         <Route path='/knowledge' element={<KnowledgePage />} />
         <Route path='/settings/notifications' element={<NotificationsPage/>}/>

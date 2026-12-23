@@ -1,12 +1,10 @@
-import { Gift, TicketPercent } from 'lucide-react'
-import { useAuth } from '@/features/auth/auth-context'
-import { formatCurrency } from '@/lib/format'
+import { BookOpen, Ticket, TicketPercent } from 'lucide-react'
 import { IosGroup, IosRow } from '@/components/ios-grouped-list'
 
 export function SectionCards() {
-  const { user } = useAuth()
   return <IosGroup className='dashboard-quick-links'>
-    <IosRow icon={<Gift/>} tone='purple' label='邀请返利' value={formatCurrency(user?.commission_balance ?? 0)} to='/invite'/>
     <IosRow icon={<TicketPercent/>} tone='orange' label='礼品卡兑换' to='/gift-card'/>
+    <IosRow icon={<Ticket/>} tone='green' label='工单支持' detail='查看记录或创建工单' to='/tickets'/>
+    <IosRow icon={<BookOpen/>} tone='blue' label='帮助文档' detail='使用指南与常见问题' to='/knowledge'/>
   </IosGroup>
 }

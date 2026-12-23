@@ -4,7 +4,6 @@ export const pageTitles: Record<string, string> = {
   '/recharge': '余额充值',
   '/usage': '用量统计',
   '/dashboard': '服务总览',
-  '/support': '支持中心',
   '/clients': '订阅中心',
   '/plans': '订购套餐',
   '/node-status': '节点状态',
