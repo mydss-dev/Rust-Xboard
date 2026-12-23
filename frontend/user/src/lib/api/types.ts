@@ -14,6 +14,7 @@ export type UserInfo = {
   telegram_id?: string | number | null;
   balance: number;
   commission_balance?: number;
+  discount?: number | null;
   avatar_url?: string | null;
   plan?: string | null;
   expired_at?: number | null;
@@ -108,6 +109,7 @@ export type PaymentMethod = {
 export type KnowledgeArticle = {
   id: number;
   title: string;
+  category?: string;
   body?: string;
   updated_at?: number;
 };

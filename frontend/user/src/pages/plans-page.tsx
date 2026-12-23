@@ -170,6 +170,7 @@ export function PlansPage() {
       plan={checkout.plan}
       period={checkout.period}
       periodLabel={recurringPeriodOptions.find(option => option.key === checkout.period)?.label ?? (checkout.period === 'reset_price' ? '流量重置包' : oneTimePeriod.label)}
+      discountPercent={user?.discount ?? 0}
       onClose={() => setCheckout(null)}
       onConfirm={async coupon => {
         if (blockedOrder) {

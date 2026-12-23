@@ -313,6 +313,7 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .plan-checkout-discount dd{color:var(--ios-green)}
 .plan-checkout-total{border-top:1px solid var(--border);padding-top:20px;margin-top:4px}
 .plan-checkout-total dd{font-size:28px;line-height:1.3}
+.plan-checkout-fee-note{margin-top:12px;font-size:12px;line-height:1.6;color:var(--muted-foreground)}
 .plan-checkout-error{margin-top:16px;font-size:13px;line-height:1.6;color:var(--destructive)}
 .plan-checkout-footer{display:flex;justify-content:flex-end;gap:12px;flex-shrink:0;padding:20px 28px;border-top:1px solid var(--border)}
 .plan-checkout-footer [data-slot=button]{min-height:44px;white-space:nowrap}
@@ -328,6 +329,7 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .plan-card>[data-slot=card-content]{display:flex;flex-direction:column;height:100%;min-width:0}.plan-features{margin-top:18px;font-size:13px;line-height:1.8;color:var(--muted-foreground);overflow-wrap:anywhere}.plan-feature-list{display:grid;gap:6px;list-style:none;margin:0;padding:0}.plan-feature-list .service-rich-text{font-size:inherit;line-height:inherit}.plan-feature-list .service-rich-text>*{margin:0}.plan-features-toggle{display:inline-flex;align-items:center;gap:4px;min-height:44px;font-size:12px;color:var(--primary)}.plan-purchase{margin-top:auto}.plan-features{margin-bottom:20px}
 .plans-page .ios-plan-segment{min-height:44px}
 .knowledge-article-row{display:flex;align-items:center;gap:12px;min-height:60px;width:100%;padding:12px 16px;text-align:left}
+.knowledge-category-label{padding-inline:12px;font-size:13px;font-weight:600;color:var(--muted-foreground)}
 .knowledge-article-row:not(:last-child),.knowledge-tutorial:not(:last-child){border-bottom:.5px solid var(--border)}
 .knowledge-tutorial summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:64px;padding:12px 16px;cursor:pointer;list-style:none}
 .knowledge-tutorial summary::-webkit-details-marker{display:none}
@@ -352,9 +354,8 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .commission-record:not(:last-child){border-bottom:.5px solid var(--border)}
 .commission-record>strong{max-width:100%}
 .clients-page{container-type:inline-size}
-.client-layout{display:grid;grid-template-areas:"header" "catalog";gap:16px 24px;align-items:stretch}
+.client-layout{display:grid;grid-template-areas:"header" "catalog";gap:16px 24px;align-items:start}
 .client-catalog{grid-area:catalog;display:flex;flex-direction:column;gap:16px;min-width:0}
-.client-catalog>.client-cards{flex:1}
 .client-layout> [data-slot=card]{min-width:0}
 .client-subscription-summary{display:none;grid-area:summary}
 .client-cards{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}

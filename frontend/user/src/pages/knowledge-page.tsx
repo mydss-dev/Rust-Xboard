@@ -113,6 +113,14 @@ export function KnowledgePage() {
   const knowledge = useQuery({ queryKey: ['knowledge-articles'], queryFn: getKnowledgeArticles })
   const articles = useMemo(() => knowledge.data ?? [], [knowledge.data])
   const matchingArticles = articles.filter(article => article.title.toLowerCase().includes(search.trim().toLowerCase()))
+  const articleGroups = useMemo(() => {
+    const groups = new Map<string, KnowledgeArticle[]>()
+    for (const article of matchingArticles) {
+      const label = article.category?.trim() || '其他'
+      groups.set(label, [...(groups.get(label) ?? []), article])
+    }
+    return [...groups.entries()]
+  }, [matchingArticles])
   const matchingTutorials = tutorials.filter(doc => (category === 'all' || doc.tag === category) && (doc.title + ' ' + doc.platform).toLowerCase().includes(search.trim().toLowerCase()))
   const value = params.get('article')
   const explicitId = value && /^\d+$/.test(value) ? Number(value) : null
@@ -146,11 +154,15 @@ export function KnowledgePage() {
     <div className='knowledge-workspace px-4 lg:px-6'>
       <section className='knowledge-list-panel space-y-5'>
         <div className='relative'><Search className='absolute left-3 top-3.5 size-4 text-muted-foreground'/><Input className='pl-9' aria-label='搜索文档' value={search} onChange={event => setSearch(event.target.value)} placeholder='搜索文档或客户端'/></div>
-        <section className='space-y-3'><h2 className='ios-section-label'>服务文档</h2><div className='ios-group'>
-          {knowledge.isPending ? <p className='p-5 text-sm' role='status'>正在加载文档…</p> : knowledge.isError ? <div className='p-5 text-sm' role='alert'>文档加载失败<Button variant='ghost' onClick={() => void knowledge.refetch()}>重试</Button></div> : matchingArticles.length ? matchingArticles.map(article =>
-            <button type='button' className={'knowledge-article-row ' + (!guide && selectedId === article.id ? 'is-selected' : '')} key={article.id} onClick={() => openArticle(article)} aria-current={!guide && selectedId === article.id ? 'true' : undefined}><span className='min-w-0 flex-1'><span className='block break-words text-[15px] font-medium'>{article.title}</span>{article.updated_at && <time className='mt-1 block text-xs text-muted-foreground'>{formatDateTime(article.updated_at)}</time>}</span><ChevronRight className='size-4 shrink-0 text-muted-foreground'/></button>)
-            : <p className='p-5 text-sm text-muted-foreground'>{search ? '未找到相关文档' : '暂无服务文档'}</p>}
-        </div></section>
+        <section className='knowledge-service-documents space-y-4'>
+          <h2 className='ios-section-label'>服务文档</h2>
+          {knowledge.isPending ? <div className='ios-group'><p className='p-5 text-sm' role='status'>正在加载文档…</p></div> : knowledge.isError ? <div className='ios-group p-5 text-sm' role='alert'>文档加载失败<Button variant='ghost' onClick={() => void knowledge.refetch()}>重试</Button></div> : articleGroups.length ? articleGroups.map(([label, group]) =>
+            <section key={label} className='space-y-2' aria-label={label}>
+              <h3 className='knowledge-category-label'>{label}</h3>
+              <div className='ios-group'>{group.map(article =>
+                <button type='button' className={'knowledge-article-row ' + (!guide && selectedId === article.id ? 'is-selected' : '')} key={article.id} onClick={() => openArticle(article)} aria-current={!guide && selectedId === article.id ? 'true' : undefined}><span className='min-w-0 flex-1'><span className='block break-words text-[15px] font-medium'>{article.title}</span>{article.updated_at && <time className='mt-1 block text-xs text-muted-foreground'>{formatDateTime(article.updated_at)}</time>}</span><ChevronRight className='size-4 shrink-0 text-muted-foreground'/></button>)}</div>
+            </section>) : <div className='ios-group'><p className='p-5 text-sm text-muted-foreground'>{search ? '未找到相关文档' : '暂无服务文档'}</p></div>}
+        </section>
         <section className='space-y-3'><h2 className='ios-section-label'>客户端指南</h2><div className='ios-filter flex gap-1'>{['all', '桌面端', 'iOS'].map(value => <Button key={value} variant={category === value ? 'secondary' : 'ghost'} onClick={() => setCategory(value)}>{value === 'all' ? '全部' : value}</Button>)}</div><div className='ios-group'>
           {matchingTutorials.map(doc => mobile ? <details id={doc.id} key={doc.id} className='knowledge-tutorial'><summary><span><strong className='block text-[15px] font-medium'>{doc.title}</strong><span className='mt-1 block text-xs text-muted-foreground'>{doc.platform}</span></span><ChevronRight className='size-4'/></summary><div className='px-4 pb-4 text-sm leading-7 text-muted-foreground'><p>{doc.summary}</p><ol className='mt-2 list-decimal space-y-2 pl-5'>{doc.steps.map(step => <li key={step}>{step}</li>)}</ol><Link className='mt-3 inline-flex min-h-11 items-center text-primary' to='/clients'>前往订阅中心 ›</Link></div></details>
             : <Link key={doc.id} className={'knowledge-article-row ' + (guide?.id === doc.id ? 'is-selected' : '')} to={'/knowledge#' + doc.id} replace><span className='min-w-0 flex-1'><strong className='block text-[15px] font-medium'>{doc.title}</strong><span className='mt-1 block text-xs text-muted-foreground'>{doc.platform}</span></span><ChevronRight className='size-4'/></Link>)}

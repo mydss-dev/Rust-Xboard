@@ -32,6 +32,7 @@ function normalizeKnowledgeArticle(value: unknown): KnowledgeArticle | null {
 
   return {
     id,
+    category: toStringValue(article.category) ?? undefined,
     title,
     body: toStringValue(article.body) ?? toStringValue(article.content) ?? undefined,
     updated_at: toNumber(article.updated_at) ?? toNumber(article.created_at) ?? undefined,

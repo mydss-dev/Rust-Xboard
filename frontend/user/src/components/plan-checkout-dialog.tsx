@@ -5,12 +5,13 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { checkCoupon } from '@/lib/api/services/user'
 import type { Plan } from '@/lib/api/types'
 import { formatCurrency } from '@/lib/format'
-import { couponDiscount } from '@/lib/coupon-discount'
+import { couponDiscount, orderDiscountBreakdown } from '@/lib/coupon-discount'
 
-export function PlanCheckoutDialog({ plan, period, periodLabel, onClose, onConfirm }: {
+export function PlanCheckoutDialog({ plan, period, periodLabel, discountPercent = 0, onClose, onConfirm }: {
   plan: Plan
   period: keyof Pick<Plan, 'month_price' | 'quarter_price' | 'half_year_price' | 'year_price' | 'two_year_price' | 'three_year_price' | 'onetime_price' | 'reset_price'>
   periodLabel: string
+  discountPercent?: number
   onClose: () => void
   onConfirm: (coupon: string) => Promise<void>
 }) {
@@ -23,6 +24,7 @@ export function PlanCheckoutDialog({ plan, period, periodLabel, onClose, onConfi
   const actionPending = useRef(false)
   const busy = checking || saving
   const unapplied = !!code.trim() && applied?.code !== code.trim()
+  const discounts = orderDiscountBreakdown(amount, applied?.discount ?? 0, discountPercent)
 
   async function applyCoupon() {
     if (actionPending.current || !code.trim()) return
@@ -82,9 +84,11 @@ export function PlanCheckoutDialog({ plan, period, periodLabel, onClose, onConfi
         </div>
         <dl className='plan-checkout-totals'>
           <div><dt>套餐金额</dt><dd>{formatCurrency(amount)}</dd></div>
-          {applied && <div className='plan-checkout-discount'><dt>优惠减免</dt><dd>−{formatCurrency(applied.discount)}</dd></div>}
-          <div className='plan-checkout-total'><dt>预计合计</dt><dd>{formatCurrency(amount - (applied?.discount ?? 0))}</dd></div>
+          {discounts.member > 0 && <div className='plan-checkout-discount'><dt>会员减免 {discountPercent}%</dt><dd>−{formatCurrency(discounts.member)}</dd></div>}
+          {applied && discounts.coupon > 0 && <div className='plan-checkout-discount'><dt>优惠券减免</dt><dd>−{formatCurrency(discounts.coupon)}</dd></div>}
+          <div className='plan-checkout-total'><dt>预计订单金额</dt><dd>{formatCurrency(discounts.payable)}</dd></div>
         </dl>
+        <p className='plan-checkout-fee-note'>支付手续费（如有）以支付页面为准。</p>
         {error && <p id='checkout-error' className='plan-checkout-error' role='alert'>{error}</p>}
       </div>
       <footer className='plan-checkout-footer'><Button variant='outline' disabled={busy} onClick={onClose}>返回选择</Button><Button disabled={busy || unapplied} onClick={() => void confirm()}>{saving ? '创建中…' : '确认并创建订单'}</Button></footer>

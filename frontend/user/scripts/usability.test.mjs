@@ -31,7 +31,7 @@ test('tutorial links only target a real local guide', () => {
   assert.equal(clientGuideHref('quantumult-x'), null)
 })
 const { clashClientDownloadUrl } = await load('client-downloads')
-const { couponDiscount } = await load('coupon-discount')
+const { couponDiscount, orderDiscountBreakdown } = await load('coupon-discount')
 test('coupon previews use cents, round percentage discounts and never exceed the order amount', () => {
   assert.equal(couponDiscount({ type: 1, value: 500 }, 2580), 500)
   assert.equal(couponDiscount({ type: 2, value: 15 }, 2580), 387)
@@ -42,6 +42,14 @@ test('coupon previews use cents, round percentage discounts and never exceed the
 test('invalid coupon responses cannot produce a misleading order preview', () => {
   for (const coupon of [{ type: 3, value: 20 }, { type: 1, value: -1 }, { type: 2, value: NaN }, { type: 1, value: 0.5 }]) assert.throws(() => couponDiscount(coupon, 2580))
   assert.throws(() => couponDiscount({ type: 2, value: 15 }, -100))
+})
+test('order previews include VIP and coupon discounts using the backend rounding and cap', () => {
+  assert.deepEqual(orderDiscountBreakdown(10000, 0, 10), { coupon: 0, member: 1000, total: 1000, payable: 9000 })
+  assert.deepEqual(orderDiscountBreakdown(10000, 2500, 10), { coupon: 2500, member: 1000, total: 3500, payable: 6500 })
+  assert.deepEqual(orderDiscountBreakdown(10001, 0, 15), { coupon: 0, member: 1500, total: 1500, payable: 8501 })
+  assert.deepEqual(orderDiscountBreakdown(10000, 8000, 50), { coupon: 8000, member: 2000, total: 10000, payable: 0 })
+  assert.deepEqual(orderDiscountBreakdown(0, 0, 10), { coupon: 0, member: 0, total: 0, payable: 0 })
+  assert.throws(() => orderDiscountBreakdown(10000, 0, 2.5))
 })
 test('unconfigured and legacy core downloads use official GUI guidance', () => {
   for (const value of [undefined, '', 'javascript:alert(1)', 'https://github.com/MetaCubeX/mihomo/releases/download/v1/core.zip']) {
