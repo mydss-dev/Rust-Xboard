@@ -9,6 +9,7 @@ export type AuthPayload = {
 };
 
 export type UserInfo = {
+  banned?: boolean;
   email: string;
   telegram_id?: string | number | null;
   balance: number;
@@ -24,6 +25,7 @@ export type UserInfo = {
 };
 
 export type SubscribeInfo = {
+  plan_id?: number | null;
   next_reset_at?: number | null;
   reset_day?: number | null;
   reset_traffic_method?: number | null;

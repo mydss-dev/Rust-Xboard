@@ -83,6 +83,7 @@ const basics: FieldSpec[] = [
   {
     key: 'rate',
     label: '流量倍率',
+    step: '0.0001',
     placeholder: '例如：1.0',
     kind: 'number',
     required: true,

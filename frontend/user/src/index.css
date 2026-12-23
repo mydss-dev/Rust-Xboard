@@ -104,10 +104,13 @@ input[type=password]::-webkit-credentials-auto-fill-button{visibility:hidden}
 .ios-page-header h1{font-size:34px;font-weight:700;line-height:1.15;letter-spacing:-.045em}
 .ios-page-header p{max-width:640px;font-size:14px;line-height:1.7;color:var(--muted-foreground);margin-top:10px}
 .ios-page-loading{padding:80px 24px;text-align:center;color:var(--muted-foreground);font-size:14px}
-.ios-auth{min-height:100svh;display:flex;flex-direction:column;padding:max(24px,env(safe-area-inset-top)) 32px max(24px,env(safe-area-inset-bottom))}
+.ios-auth{position:relative;isolation:isolate;background:linear-gradient(145deg,var(--accent),var(--background) 65%);min-height:100svh;display:flex;flex-direction:column;padding:max(24px,env(safe-area-inset-top)) 32px max(24px,env(safe-area-inset-bottom))}
+.ios-auth-background{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.dark .ios-auth-background{filter:brightness(.55)}
+.ios-auth-header>div:first-child{background:color-mix(in srgb,var(--card) 90%,transparent);backdrop-filter:blur(16px);padding-right:16px;border-radius:16px}
 .ios-auth-header{display:flex;align-items:center;justify-content:space-between;width:100%;max-width:1240px;margin:0 auto}
 .ios-auth-main{display:flex;flex:1;align-items:center;justify-content:center;padding:56px 0 96px}
-.ios-auth-card{width:100%;max-width:420px;padding:32px 28px;border:1px solid var(--border);border-radius:20px;background:var(--card);box-shadow:0 8px 40px #00000003}
+.ios-auth-card{width:100%;max-width:420px;padding:32px 28px;border:1px solid var(--border);border-radius:20px;background:var(--card);background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:blur(20px);box-shadow:0 16px 56px #0a193626}
 .ios-auth-card [data-slot=field-group]{gap:22px}
 .ios-auth-card [data-slot=input]{background:var(--input);box-shadow:none}
 .ios-auth-card [data-slot=field-label]{font-size:14px;font-weight:500}

@@ -36,7 +36,7 @@ function fixture() {
     if (url.pathname.endsWith('/update')) {
       if (mode === '422') return new Response('{}', { status: 422 })
       writes.push(body)
-      if (mode !== 'wrong-readback') {
+      if (mode !== 'wrong-readback' && body.invite_user_email != null) {
         const target = users.find((r) => r.email === body.invite_user_email)
         Object.assign(users[0], body, {
           invite_user_id: target?.id ?? null,
@@ -81,7 +81,7 @@ it.each(['new@example.test', ''])(
         { ...f.users[0] },
         { invite_user_email: email, remarks: 'new note' },
       )
-    expect(f.writes).toEqual([{ id: 1, remarks: 'new note', invite_user_email: email || null }])
+    expect(f.writes).toEqual([{ id: 1, remarks: 'new note', invite_user_email: email }])
     expect(saved.invite_user_id).toBe(email ? 3 : null)
     expect(saved.u).toBe(1073741825)
     expect(saved.d).toBe(2048)

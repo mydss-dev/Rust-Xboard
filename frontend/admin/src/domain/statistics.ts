@@ -140,7 +140,14 @@ export async function orderStatistics(
 }
 export function rankQuery(type: 'user' | 'node', start: string, end: string) {
   if (!['user', 'node'].includes(type)) throw Error('排行类型无效')
-  return queryString({ type, ...dayRange(start, end) })
+  dayRange(start, end)
+  return queryString({
+    type,
+    // Rust stores daily buckets at Shanghai midnight and computes the previous
+    // span as end - start. Bound both by 23:59:59 to include both first days.
+    start_time: Date.parse(start + 'T00:00:00+08:00') / 1000 - 1,
+    end_time: Date.parse(end + 'T23:59:59+08:00') / 1000,
+  })
 }
 export async function trafficRanking(
   api: XboardApi,
@@ -152,7 +159,8 @@ export async function trafficRanking(
   const data = await api.admin('stat/getTrafficRank?' + rankQuery(type, start, end), undefined, {
     signal,
   })
-  return records(data).map((r) => {
+  if (!isRecord(data)) throw Error('流量排行响应格式不匹配')
+  return records(data.data).map((r) => {
     const id = positiveId(String(r.id)),
       value = metric(r.value, true),
       previousValue = metric(r.previousValue, true)

@@ -12,8 +12,10 @@ import {
 const original: RecordData = {
   id: 7,
   email: 'child@example.test',
-  balance: 1050,
-  commission_balance: 205,
+  balance: 10.5,
+  balance_cents: 1050,
+  commission_balance: 2.05,
+  commission_balance_cents: 205,
   transfer_enable: 1073741824,
   plan_id: null,
   expired_at: null,
@@ -31,7 +33,7 @@ const page = (rows: RecordData[]) =>
   new Response(
     JSON.stringify({ data: { total: rows.length, current_page: 1, per_page: 10, last_page: 1, data: rows } }),
   )
-it('uses yuan in the detail form but sends yuan only once to UserController', () => {
+it('uses yuan in the detail form but sends yuan only once to Rust', () => {
   expect(userView(original)).toMatchObject({
     balance: 10.5,
     commission_balance: 2.05,
@@ -43,7 +45,7 @@ it('uses yuan in the detail form but sends yuan only once to UserController', ()
     remarks: 'after',
     invite_user_email: 'parent@example.test',
   })
-  expect(original.balance).toBe(1050)
+  expect(original.balance).toBe(10.5)
 })
 it('preserves invitation without resending unseen limits, flags, or counters', () => {
   expect(userPayload(original, { remarks: 'changed' })).toEqual({
@@ -75,22 +77,48 @@ it('normalizes email identity and rejects lossy money values', () => {
   expect(() => canonicalEmail('bad')).toThrow()
 })
 it('checks cents on readback while allowing live traffic to change', async () => {
-  const saved = { ...original, balance: 1234, remarks: 'after', u: 9000 }
+  const saved = { ...original, balance: 12.34, balance_cents: 1234, remarks: 'after', u: 9000 }
   const fetcher = vi
     .fn()
     .mockResolvedValueOnce(json({ ...original, u: 123 }))
     .mockResolvedValueOnce(json(true))
     .mockResolvedValueOnce(json(saved))
   const api = new XboardApi({ apiOrigin: 'https://backend.example', securePath: 'x' }, '', fetcher)
-  expect((await saveUser(api, original, { balance: 12.34, remarks: 'after' })).balance).toBe(1234)
+  expect((await saveUser(api, original, { balance: 12.34, remarks: 'after' })).balance).toBe(12.34)
   expect(JSON.parse(fetcher.mock.calls[1][1].body)).toMatchObject({
     balance: 12.34,
     invite_user_email: 'parent@example.test',
   })
   expect(fetcher).toHaveBeenCalledTimes(3)
 })
+it.each(['balance', 'commission_balance'])('verifies Rust yuan and cents together for %s', async (key) => {
+  for (const [yuan, cents] of [[0, 0], [0.01, 1], [10.46, 1046], [100, 10000]]) {
+    const saved = { ...original, [key]: yuan, [key + '_cents']: cents }
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(original))
+      .mockResolvedValueOnce(json(true))
+      .mockResolvedValueOnce(json(saved))
+    const api = new XboardApi({ apiOrigin: 'https://fixture.invalid', securePath: 'test' }, '', fetcher)
+    const result = await saveUser(api, original, { [key]: yuan })
+    expect(userView(result)[key]).toBe(yuan)
+    expect(JSON.parse(fetcher.mock.calls[1][1].body)).toEqual({
+      id: 7, [key]: yuan, invite_user_email: 'parent@example.test',
+    })
+  }
+})
+it.each([{ balance: 1, balance_cents: 1046 }, { balance: 10.46, balance_cents: 1045 }])(
+  'flags inconsistent readback for %o', async (amount) => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(json(original))
+      .mockResolvedValueOnce(json(true))
+      .mockResolvedValueOnce(json({ ...original, ...amount }))
+    const api = new XboardApi({ apiOrigin: 'https://fixture.invalid', securePath: 'test' }, '', fetcher)
+    await expect(saveUser(api, original, { balance: 10.46 })).rejects.toThrow('回读存在差异')
+    expect(fetcher).toHaveBeenCalledTimes(3)
+  },
+)
 it('stops a balance overwrite if that balance changed elsewhere', async () => {
-  const fetcher = vi.fn(async () => json({ ...original, balance: 2000 }))
+  const fetcher = vi.fn(async () => json({ ...original, balance: 20, balance_cents: 2000 }))
   const api = new XboardApi({ apiOrigin: 'https://backend.example', securePath: 'x' }, '', fetcher)
   await expect(saveUser(api, original, { balance: 12.34 })).rejects.toThrow('其他操作更新')
   expect(fetcher).toHaveBeenCalledOnce()

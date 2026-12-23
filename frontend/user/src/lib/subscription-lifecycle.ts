@@ -1,4 +1,13 @@
-import type { SubscribeInfo, UserInfo } from '@/lib/api/types'
+import type { Plan, SubscribeInfo, UserInfo } from '@/lib/api/types'
+
+export function canResetTraffic(plan: Plan, subscribe: SubscribeInfo | null, user: UserInfo | null, now = Date.now()) {
+  if (!subscribe || user?.banned !== false || subscribe.plan_id == null || subscribe.plan_id !== plan.id) return false
+  if (plan.reset_price == null || !Number.isSafeInteger(plan.reset_price) || plan.reset_price < 0) return false
+  // The purchased quota must exist. Remaining traffic may already be zero.
+  return (subscribe.transfer_enable ?? 0) > 0 &&
+    (subscribe.expired_at === null || (subscribe.expired_at != null && subscribe.expired_at * 1000 > now))
+}
+
 export function subscriptionLifecycle(subscribe?:SubscribeInfo|null,user?:UserInfo|null,now=Date.now()){
  const plan=subscribe?.plan??user?.plan,hasPlan=!!plan
  const expiry=subscribe?.expired_at!==undefined?subscribe.expired_at:user?.expired_at

@@ -9,7 +9,15 @@ if (!subscription || !/^\/[\w-]+$/.test(subscription)) throw new Error('Set a va
 const origin = new URL(process.env.XBOARD_API_BASE || '')
 if (origin.protocol !== 'https:' || origin.username || origin.password) throw new Error('XBOARD_API_BASE must be an HTTPS origin without credentials')
 
-const env = { ...process.env, VITE_APP_NAME: process.env.VITE_APP_NAME || 'Litchi', VITE_API_BASE_URL: '/', VITE_ENABLE_MOCK: 'false' }
+// Only publish the public background URL, never the full Pages configuration.
+const background = JSON.parse(process.env.XBOARD_FRONTEND_CONFIG || '{}').settings?.background_url
+const env = {
+  ...process.env,
+  VITE_AUTH_BACKGROUND: typeof background === 'string' && background.startsWith('https://') ? background : '',
+  VITE_APP_NAME: process.env.VITE_APP_NAME || 'Litchi',
+  VITE_API_BASE_URL: '/',
+  VITE_ENABLE_MOCK: 'false',
+}
 execFileSync(process.execPath, [path.join(root, 'node_modules/typescript/bin/tsc'), '-b'], { cwd: root, env, stdio: 'inherit' })
 execFileSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build'], { cwd: root, env, stdio: 'inherit' })
 

@@ -46,7 +46,7 @@ export function userView(raw: RecordData): RecordData {
   // Keep the form readable. Unedited usage is omitted from the payload, preserving exact bytes.
   view.upload_gib = Number((Number(raw.u ?? 0) / 1073741824).toFixed(6))
   view.download_gib = Number((Number(raw.d ?? 0) / 1073741824).toFixed(6))
-  for (const key of moneyKeys) view[key] = raw[key] == null ? 0 : Number(raw[key]) / 100
+  for (const key of moneyKeys) view[key] = raw[key] == null ? 0 : Number(raw[key])
   return view
 }
 export function userPayload(original: RecordData, changes: RecordData): RecordData {
@@ -72,12 +72,11 @@ export function userPayload(original: RecordData, changes: RecordData): RecordDa
       payload[key] = Number(payload[key])
     }
   if (Object.hasOwn(payload, 'email')) payload.email = canonicalEmail(payload.email)
-  // The original update form accepts an inviter email. Omission would clear the
-  // relationship, so unchanged edits must continue carrying its current email.
+  // Rust treats null as omitted. Only an explicit empty string removes an inviter.
   if (Object.hasOwn(changes, 'invite_user_email')) {
     payload.invite_user_email = String(changes.invite_user_email ?? '').trim()
       ? canonicalEmail(changes.invite_user_email)
-      : null
+      : ''
   } else if (original.invite_user_id != null) {
     if (!isRecord(original.invite_user) || typeof original.invite_user.email !== 'string')
       throw Error('无法确认现有邀请关系，已停止保存')
@@ -153,7 +152,7 @@ export async function saveUser(api: XboardApi, original: RecordData, changes: Re
     expected.invite_user_id = inviter ? Number(inviter.id) : null
   }
   for (const key of moneyKeys)
-    if (Object.hasOwn(payload, key)) expected[key] = toCents(payload[key])
+    if (Object.hasOwn(payload, key)) expected[key + '_cents'] = toCents(payload[key])
   return verifiedMutation({
     write: () => api.admin('user/update', payload),
     read: () => userDetail(api, original.id),

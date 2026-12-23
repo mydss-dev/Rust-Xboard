@@ -167,9 +167,23 @@ it('whitelists overview fields and normalizes traffic aggregate strings', async 
   expect(d.activeUsers).toBeNull()
   expect(JSON.stringify(d)).not.toContain('canary')
 })
+it.each([1, 7, 30])('includes exactly %i Shanghai midnight buckets in both periods', (days) => {
+  const query = new URLSearchParams(rankQuery('node', '2026-12-01', '2026-12-' + String(days).padStart(2, '0')))
+  const start = Number(query.get('start_time'))
+  const end = Number(query.get('end_time'))
+  const first = Date.UTC(2026, 10, 30, 16) / 1000
+  const records = Array.from({ length: 65 }, (_, i) => first + (i - 32) * 86400)
+  const current = records.filter(t => t >= start && t <= end)
+  const previous = records.filter(t => t >= start - (end - start) && t < start)
+  expect(current).toHaveLength(days)
+  expect(current[0]).toBe(first)
+  expect(previous).toHaveLength(days)
+  expect(previous[0]).toBe(first - days * 86400)
+})
+const rankResponse = (data: unknown[]) => json({ timestamp: '2026-12-02T16:00:00Z', data })
 it('uses ranking type/time filters and full user emails, with no percentage when previous is zero', async () => {
   const f = vi.fn(async () =>
-      json([
+      rankResponse([
         {
           id: '8',
           name: 'owner@example.invalid',
@@ -183,8 +197,8 @@ it('uses ranking type/time filters and full user emails, with no percentage when
     d = await trafficRanking(api(f), 'user', '2026-12-01', '2026-12-02'),
     u = new URL((f.mock.calls[0] as unknown as [string])[0])
   expect(u.searchParams.get('type')).toBe('user')
-  expect(u.searchParams.get('start_date')).toBe('2026-12-01')
-  expect(u.searchParams.get('end_date')).toBe('2026-12-02')
+  expect(u.searchParams.get('start_time')).toBe(String(Date.UTC(2026, 10, 30, 15, 59, 59) / 1000))
+  expect(u.searchParams.get('end_time')).toBe(String(Date.UTC(2026, 11, 2, 15, 59, 59) / 1000))
   expect(d[0].change).toBeNull()
   expect(d[0].value).toBe(2048)
   expect(d[0].name).toBe('owner@example.invalid')
@@ -193,7 +207,7 @@ it('uses ranking type/time filters and full user emails, with no percentage when
 it('retains node names and negative period comparisons while rejecting negative traffic', async () => {
   const d = await trafficRanking(
     api(async () =>
-      json([{ id: '2', name: 'Node 2', value: 100, previousValue: 200, change: -50 }]),
+      rankResponse([{ id: '2', name: 'Node 2', value: 100, previousValue: 200, change: -50 }]),
     ),
     'node',
     '2026-12-01',
@@ -202,7 +216,7 @@ it('retains node names and negative period comparisons while rejecting negative 
   expect(d[0]).toMatchObject({ name: 'Node 2', change: -50, previousValue: 200 })
   await expect(
     trafficRanking(
-      api(async () => json([{ id: '2', value: -1, previousValue: 0 }])),
+      api(async () => rankResponse([{ id: '2', value: -1, previousValue: 0 }])),
       'node',
       '2026-12-01',
       '2026-12-02',

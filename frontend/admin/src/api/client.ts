@@ -171,8 +171,19 @@ export class XboardApi {
     opts.onResponseHeaders?.(response.headers)
     return body.data
   }
-  admin(path: string, payload?: unknown, opts?: RequestOptions) {
-    return this.request(`/api/v2/${this.config.securePath}/${path}`, payload, opts)
+  async admin(path: string, payload?: unknown, opts?: RequestOptions) {
+    const data = await this.request(`/api/v2/${this.config.securePath}/${path}`, payload, opts)
+    if (path !== 'server/manage/getNodes') return data
+    // The display rate is truncated to two decimals. Keep all four for edits and readback.
+    return records(data).map((row) => {
+      const bps = row.rate_bps
+      if (bps === undefined) return row
+      if (typeof bps !== 'number' || !Number.isSafeInteger(bps) || bps < 0)
+        throw new ApiError('节点倍率格式异常，请核对接口数据')
+      const digits = String(bps).padStart(5, '0')
+      const rate = digits.slice(0, -4) + '.' + digits.slice(-4, -2) + digits.slice(-2).replace(/0+$/, '')
+      return { ...row, rate }
+    })
   }
   async csv(path: string, payload: RecordData) {
     const result = await this.admin(path, payload, { response: 'csv', mutating: false })

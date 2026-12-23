@@ -31,3 +31,14 @@ test('sessions read device, current marker and Unix seconds without exposing tok
  assert.equal('tokenable_id' in value[0],false)
  assert.throws(()=>normalizeSessions({}))
 })
+
+test('only the current session may use the local browser when device metadata is missing', () => {
+  const sessions = normalizeSessions([
+    { id: 1, device: '未知设备', created_at: 50 },
+    { id: 2, device: '未知设备', is_current: true },
+    { id: 3, device: 'iPhone · Safari', created_at: 40 },
+  ], 'Mozilla/5.0 (Windows NT 10.0) Chrome/100 Safari/537.36 Edg/100')
+  assert.deepEqual(sessions.map(s => s.name), ['Windows · Edge', '设备信息未记录', 'iPhone · Safari'])
+  assert.equal(sessions[1].createdAt, 50)
+  assert.equal(normalizeSessions([{ id: 1 }], 'Chrome')[0].name, '设备信息未记录')
+})
