@@ -47,8 +47,8 @@
  --secondary:#e5e5ea; --secondary-foreground:#1c1c1e; --muted:#e5e5ea; --muted-foreground:#6c6c70;
  --accent:#e9f2ff; --accent-foreground:#0060c9; --destructive:#dc2626;
  --border:rgba(60,60,67,.14); --input:rgba(118,118,128,.10); --ring:#007aff;
- --sidebar:#f2f2f7; --sidebar-foreground:#1c1c1e; --sidebar-primary:#007aff; --sidebar-primary-foreground:#fff;
- --sidebar-accent:#007aff15; --sidebar-accent-foreground:#0060c9; --sidebar-border:rgba(60,60,67,.1); --sidebar-ring:#007aff;
+ --sidebar:#e9e9ef; --sidebar-foreground:#1c1c1e; --sidebar-primary:#007aff; --sidebar-primary-foreground:#fff;
+ --sidebar-accent:#dceafb; --sidebar-accent-foreground:#075fb8; --sidebar-border:rgba(60,60,67,.15); --sidebar-ring:#007aff;
  --chart-1:#007aff; --chart-2:#af52de; --chart-3:#34c759; --chart-4:#ff9500; --chart-5:#5ac8fa;
  --ios-green:#248a3d; --ios-orange:#b75d00; --ios-red:#d70015;
  color-scheme:light;
@@ -99,7 +99,7 @@ input[type=password]::-webkit-credentials-auto-fill-button{visibility:hidden}
 .ios-header{position:sticky;top:0;z-index:30;height:60px;display:flex;align-items:center;gap:14px;padding:0 32px;border-bottom:.5px solid var(--border);background:color-mix(in srgb,var(--background) 82%,transparent);backdrop-filter:blur(20px) saturate(180%)}
 .ios-header-brand{font-size:13px;color:var(--muted-foreground)}
 .ios-header-title{font-size:15px;font-weight:600}
-.ios-content{width:100%;max-width:1240px;margin:0 auto;display:flex;flex:1;flex-direction:column;gap:28px;padding:30px 12px 48px}
+.ios-content{width:auto;max-width:none;margin:0 40px;display:flex;flex:1;flex-direction:column;gap:28px;padding:30px 0 48px}
 .ios-page-header{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;padding:0 24px}
 .ios-page-header h1{font-size:34px;font-weight:700;line-height:1.15;letter-spacing:-.045em}
 .ios-page-header p{max-width:640px;font-size:14px;line-height:1.7;color:var(--muted-foreground);margin-top:10px}
@@ -235,6 +235,7 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .ios-content{gap:24px}
 .ios-page{display:flex;flex-direction:column;gap:24px;min-width:0}
 .ios-page>*{margin-block:0!important}
+@media(max-width:1199px){.ios-content{margin-left:24px;margin-right:24px}}
 .ios-page-header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:0 24px}
 .ios-page-header h1{font-size:34px;font-weight:700;line-height:1.15;letter-spacing:-.02em;white-space:nowrap}
 .ios-page-title{flex:1;min-width:0}
@@ -250,6 +251,7 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .ios-stat-value{margin-top:4px;font-size:20px;line-height:26px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 @media(min-width:1280px){.ios-stat-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.ios-stat-cell:nth-child(n){border-top:0;border-left:0}.ios-stat-cell:nth-child(n+2){border-left:.5px solid var(--border)}}
 @media(max-width:767px){
+ .ios-content{margin-left:0;margin-right:0}
  .ios-content,.ios-page{gap:16px}
  .ios-page-header{padding:0 16px;gap:12px}
  .ios-page-header h1{font-size:32px}
@@ -493,11 +495,11 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 /* Purposeful desktop navigation; compact task content on phones. */
 .ios-shell [data-slot=sidebar-content]{padding:10px 8px 6px}
 .ios-shell [data-slot=sidebar-group]{padding-top:8px;padding-bottom:0}
-.ios-shell [data-slot=sidebar-group]+[data-slot=sidebar-group]{margin-top:5px;border-top:1px solid color-mix(in srgb,var(--sidebar-border) 70%,transparent);padding-top:10px}
+.ios-shell [data-slot=sidebar-group]+[data-slot=sidebar-group]{margin-top:5px;border-top:1px solid color-mix(in srgb,var(--sidebar-border) 50%,transparent);padding-top:10px}
 .ios-shell [data-slot=sidebar-group-label]{font-size:10px;letter-spacing:.12em;text-transform:uppercase;height:24px;padding-inline:12px;color:var(--muted-foreground);font-weight:700}
 .ios-shell [data-slot=sidebar-menu-button]{min-height:46px;border-radius:12px!important;padding-inline:12px!important;font-size:14px!important}
 .ios-shell [data-slot=sidebar-menu-button]:hover{background:color-mix(in srgb,var(--sidebar-accent) 55%,transparent)!important}
-.ios-shell [data-slot=sidebar-menu-button][data-active=true]{background:var(--sidebar-accent)!important;box-shadow:inset 3px 0 0 var(--primary)!important}
+.ios-shell [data-slot=sidebar-menu-button][data-active=true]{background:var(--sidebar-accent)!important;box-shadow:inset 2px 0 0 var(--primary)!important}
 .ios-shell [data-slot=sidebar-menu-button][data-active=true] span{font-weight:650}
 .ios-shell [data-slot=sidebar-footer]{padding:12px}
 .sidebar-account{display:flex;align-items:center;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--card)}
