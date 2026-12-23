@@ -10,12 +10,14 @@ import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/auth-context'
 import type { Plan } from '@/lib/api/types'
 import { createOrder, getOrders } from '@/lib/api/services/orders'
 import { getPlans } from '@/lib/api/services/user'
 import { formatBytes, formatCurrency } from '@/lib/format'
+import { planOrderPayload } from '@/lib/plan-order'
 
 type RecurringPeriodKey = 'month_price' | 'quarter_price' | 'half_year_price' | 'year_price' | 'two_year_price' | 'three_year_price'
 type PeriodKey = RecurringPeriodKey | 'onetime_price' | 'reset_price'
@@ -78,6 +80,7 @@ export function PlansPage() {
   const plansQuery = useQuery({ queryKey: ['plans'], queryFn: getPlans })
   const ordersQuery = useQuery({ queryKey: ['orders'], queryFn: getOrders })
   const [selectedRecurringPeriod, setSelectedRecurringPeriod] = useState<RecurringPeriodKey>('month_price')
+  const [couponCode, setCouponCode] = useState('')
 
   const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data])
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
@@ -128,10 +131,7 @@ export function PlansPage() {
       return
     }
 
-    createOrderMutation.mutate({
-      plan_id: plan.id,
-      period,
-    })
+    createOrderMutation.mutate(planOrderPayload(plan.id, period, couponCode))
   }
 
   function renderPlan(plan: Plan, mode: 'recurring'|'oneTime') {
@@ -161,6 +161,19 @@ export function PlansPage() {
             购买流量重置包 {formatCurrency(resetPlan.reset_price)}
           </Button>
         )}
+      </div>
+      <div className='max-w-xl rounded-2xl border bg-card p-4'>
+        <label htmlFor='plan-coupon-code' className='mb-2 block text-sm font-medium'>优惠券码（选填）</label>
+        <Input
+          id='plan-coupon-code'
+          name='coupon_code'
+          autoComplete='off'
+          maxLength={128}
+          placeholder='输入优惠券码'
+          value={couponCode}
+          disabled={!!blockedOrder || !ordersQuery.isSuccess || createOrderMutation.isPending}
+          onChange={event => setCouponCode(event.target.value)}
+        />
       </div>
       {ordersQuery.isPending?<p role='status' className='text-sm text-muted-foreground'>正在确认订单状态…</p>:ordersQuery.isError?<div role='alert' className='ios-inline-error'>无法确认订单状态，请重试后选购。<Button variant='ghost' onClick={()=>void ordersQuery.refetch()}>重试</Button></div>:latestPendingOrder||latestProcessingOrder?<Link className='plan-order-notice' to={'/orders?trade_no='+encodeURIComponent((latestPendingOrder??latestProcessingOrder).trade_no)}><span><strong>{latestPendingOrder?'有待支付订单':'订单开通中'}</strong><span className='mt-1 block text-xs text-muted-foreground'>{orderName(latestPendingOrder??latestProcessingOrder)} · {formatCurrency((latestPendingOrder??latestProcessingOrder).total_amount)}</span></span><span className='shrink-0 text-sm text-primary'>查看订单 ›</span></Link>:null}
       {plansQuery.isPending?<div className='grid gap-4 md:grid-cols-2' role='status' aria-label='加载套餐'>{[1,2].map(i=><div key={i} className='h-60 animate-pulse rounded-2xl bg-muted'/>)}</div>:plansQuery.isError?<div className='ios-inline-error' role='alert'>套餐加载失败<Button variant='ghost' onClick={()=>void plansQuery.refetch()}>重试</Button></div>:!plans.length?<p className='py-8 text-center text-sm text-muted-foreground'>暂无可购买的套餐</p>:null}
