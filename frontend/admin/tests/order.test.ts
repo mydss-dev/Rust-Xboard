@@ -25,7 +25,10 @@ it('uses modern plan prices as yuan and clears an unavailable period instead of 
   expect(defaultOrderAmount(undefined, 'month_price')).toBeNull()
 })
 it('converts the yuan default to cents only when creating the order', async () => {
-  const amount = defaultOrderAmount({ prices: { monthly: 12.34 } }, 'month_price')
+  const fetchPlans = vi.fn().mockResolvedValueOnce(json([{ prices: { monthly: 1234 } }]))
+  const [plan] = await api(fetchPlans).list('plan/fetch')
+  const amount = defaultOrderAmount(plan, 'month_price')
+  expect(amount).toBe(12.34)
   const f = vi
     .fn()
     .mockResolvedValueOnce(json('new-trade'))

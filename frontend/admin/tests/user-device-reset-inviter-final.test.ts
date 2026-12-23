@@ -67,7 +67,7 @@ function resetFixture() {
   const writes: RecordData[] = []
   const api = new XboardApi(config, '', async (url, init) => {
     if (String(url).includes('getUserInfoById')) return json(user)
-    if (String(url).includes('plan/fetch')) return json([{ id: 1 }])
+    if (String(url).includes('plan/fetch')) return json([{ id: 1, prices: {} }])
     if (String(url).includes('/history')) return json({ user, history })
     if (String(url).includes('reset-user')) {
       writes.push(JSON.parse(String(init?.body)))

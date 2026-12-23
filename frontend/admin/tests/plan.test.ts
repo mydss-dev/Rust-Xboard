@@ -2,6 +2,8 @@ import { it, expect, vi } from 'vitest'
 import { XboardApi, type RecordData } from '../src/api/client'
 import {
   newPlan,
+  planList,
+  priceDraft,
   planPayload,
   changedPrices,
   resetMethods,
@@ -42,6 +44,7 @@ const plan = {
   users_count: 1,
   prices: { monthly: 12.34, yearly: 0, onetime: null },
 }
+const fetched = { ...plan, prices: { monthly: 1234, yearly: 0, onetime: null } }
 const user = {
   id: 72,
   plan_id: 91,
@@ -77,6 +80,36 @@ it('matches backend reset enums with null as system and zero as monthly first da
     ['3', '每年 1 月 1 日'],
     ['4', '按年'],
   ])
+})
+it.each([1280, 2280, 3680, 1, 100, 0])('reads %i cents once before display and save', async (monthly) => {
+  const raw = { ...fetched, prices: { monthly, quarterly: 3580, reset_traffic: 880 } }
+  const f = vi.fn()
+    .mockResolvedValueOnce(json([raw]))
+    .mockResolvedValueOnce(json([raw]))
+    .mockResolvedValueOnce(json(true))
+    .mockResolvedValueOnce(json([{ ...raw, prices: { ...raw.prices, quarterly: 3599 } }]))
+  const client = api(f)
+  const [row] = await planList(client)
+  const draft = priceDraft(row)
+  expect(draft.monthly).toBe(String(monthly / 100))
+  expect(draft.reset_traffic).toBe('8.8')
+  const prices = changedPrices(row, { ...draft, quarterly: '35.99' })
+  const saved = await savePlan(client, row, { prices })
+  expect(JSON.parse(f.mock.calls[2][1].body).prices).toEqual({
+    monthly: monthly / 100, quarterly: 35.99, reset_traffic: 8.8,
+  })
+  expect(priceDraft(saved).quarterly).toBe('35.99')
+})
+it('rejects loss of a free period during readback', async () => {
+  const f = vi.fn()
+    .mockResolvedValueOnce(json([fetched]))
+    .mockResolvedValueOnce(json(true))
+    .mockResolvedValueOnce(json([{ ...fetched, prices: { monthly: 1234 } }]))
+  await expect(savePlan(api(f), plan, {})).rejects.toThrow('回读')
+})
+it.each([12.8, -1, '1280', Number.MAX_SAFE_INTEGER + 1])('rejects invalid cents %s', async (monthly) => {
+  const f = vi.fn().mockResolvedValueOnce(json([{ prices: { monthly } }]))
+  await expect(planList(api(f))).rejects.toThrow('整数分')
 })
 it('preserves decimal yuan in the new prices map and rejects sub-cent precision', () => {
   expect(planPayload(plan, {}).prices).toEqual({ monthly: 12.34, yearly: 0, onetime: null })
@@ -115,10 +148,10 @@ it('rejects fractional quotas, unsafe byte amounts, wrong tag shapes and unsuppo
 it('normal edit save sends the original force_update checkbox without mixing in sales state', async () => {
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([user]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([{ ...plan, name: 'changed' }]))
+    .mockResolvedValueOnce(json([{ ...fetched, name: 'changed' }]))
     .mockResolvedValueOnce(
       page([
         { ...user, group_id: 3, transfer_enable: 21474836480, speed_limit: 10, device_limit: 2 },
@@ -147,17 +180,17 @@ it.each(['quota-not-synced', 'expiry-changed', 'cohort-changed'])(
     }
     const f = vi
       .fn()
-      .mockResolvedValueOnce(json([plan]))
+      .mockResolvedValueOnce(json([fetched]))
       .mockResolvedValueOnce(page([user]))
       .mockResolvedValueOnce(json(true))
-      .mockResolvedValueOnce(json([plan]))
+      .mockResolvedValueOnce(json([fetched]))
       .mockResolvedValueOnce(page([savedUser]))
     await expect(savePlan(api(f), plan, { force_update: true })).rejects.toThrow('回读')
     expect(f.mock.calls.filter(([url]) => String(url).endsWith('/plan/save'))).toHaveLength(1)
   },
 )
 it('blocks stale plan data before writing', async () => {
-  const f = vi.fn().mockResolvedValue(json([{ ...plan, transfer_enable: 30 }]))
+  const f = vi.fn().mockResolvedValue(json([{ ...fetched, transfer_enable: 30 }]))
   await expect(savePlan(api(f), plan, { name: 'changed' })).rejects.toThrow('配置已变化')
   expect(f).toHaveBeenCalledOnce()
 })
@@ -166,7 +199,7 @@ it('accepts server-owned initial sale defaults without inventing a frontend requ
     .fn()
     .mockResolvedValueOnce(json([]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([{ ...plan, show: true }]))
+    .mockResolvedValueOnce(json([{ ...fetched, show: true }]))
   await expect(savePlan(api(f), { ...plan, id: undefined }, {})).resolves.toMatchObject({
     show: true,
   })
@@ -174,12 +207,12 @@ it('accepts server-owned initial sale defaults without inventing a frontend requ
   expect(payload).not.toHaveProperty('show')
   expect(payload).not.toHaveProperty('sell')
 })
-it('accepts a zero-price period normalized away by the backend while checking paid prices', async () => {
+it('checks both free and paid periods on readback', async () => {
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([{ ...plan, prices: { quarterly: 35.8 } }]))
+    .mockResolvedValueOnce(json([{ ...fetched, prices: { monthly: 0, quarterly: 3580 } }]))
   await expect(
     savePlan(api(f), plan, { prices: { monthly: 0, quarterly: 35.8 } }),
   ).resolves.toMatchObject({ prices: { quarterly: 35.8 } })
@@ -188,15 +221,15 @@ it('accepts a zero-price period normalized away by the backend while checking pa
 it('updates dedicated boolean states using update instead of save', async () => {
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([{ ...plan, sell: 1, renew: false }]))
+    .mockResolvedValueOnce(json([{ ...fetched, sell: 1, renew: false }]))
   await updatePlanState(api(f), plan, { sell: true, renew: false })
   expect(f.mock.calls[1][0]).toContain('/plan/update')
   expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({ id: 91, sell: true, renew: false })
 })
 it('sorts only a complete fresh set using the ids object contract', async () => {
-  const rows = [plan, { ...plan, id: 92, sort: 6 }]
+  const rows = [fetched, { ...fetched, id: 92, sort: 6 }]
   const f = vi
     .fn()
     .mockResolvedValueOnce(json(rows))
@@ -223,14 +256,14 @@ it('reads every user page and never treats a partial list as complete', async ()
 it('refuses preview when query results do not match the actual plan user count', async () => {
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([{ ...plan, users_count: 2 }]))
+    .mockResolvedValueOnce(json([{ ...fetched, users_count: 2 }]))
     .mockResolvedValueOnce(page([user]))
   await expect(previewPlanSync(api(f), plan)).rejects.toThrow('总人数不一致')
 })
 it('rechecks affected membership before force update', async () => {
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([{ ...user, id: 73 }]))
   await expect(syncPlanUsers(api(f), { plan, users: [user] })).rejects.toThrow(
     '用户范围或配置已变化',
@@ -247,10 +280,10 @@ it('syncs exactly the four backend fields and preserves user expiration in readb
   }
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([user]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([after]))
   const result = await syncPlanUsers(api(f), { plan, users: [user] })
   expect(result.users[0]).toEqual(after)
@@ -267,13 +300,13 @@ it('blocks deletion if a node references a permission group as a string', async 
   await expect(removeGroup(api(f), { id: 3, name: 'group' })).rejects.toThrow('节点引用')
   expect(f).toHaveBeenCalledTimes(2)
 })
-it('accepts PHP empty-array representation of an empty price map without ignoring price loss', async () => {
+it('accepts an empty Rust price map', async () => {
   const source = { ...plan, prices: {} }
   const f = vi
     .fn()
     .mockResolvedValueOnce(json([source]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([{ ...source, prices: [] }]))
+    .mockResolvedValueOnce(json([source]))
   await expect(savePlan(api(f), source, {})).resolves.toMatchObject({ id: 91 })
 })
 it('refuses incomplete user snapshots before any sync write', async () => {
@@ -291,23 +324,23 @@ it('reports expiry loss after sync even when all four updated fields match', asy
   }
   const f = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([user]))
     .mockResolvedValueOnce(json(true))
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([after]))
   await expect(syncPlanUsers(api(f), { plan, users: [user] })).rejects.toThrow('expired_at')
 })
 it('refuses deleting a plan referenced by either users or orders before a write', async () => {
   const users = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([user]))
   await expect(removePlan(api(users), plan)).rejects.toThrow('存在用户')
   expect(users).toHaveBeenCalledTimes(2)
   const orders = vi
     .fn()
-    .mockResolvedValueOnce(json([plan]))
+    .mockResolvedValueOnce(json([fetched]))
     .mockResolvedValueOnce(page([]))
     .mockResolvedValueOnce(page([{ id: 5 }], 1))
   await expect(removePlan(api(orders), plan)).rejects.toThrow('存在订单')

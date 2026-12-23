@@ -133,7 +133,7 @@ function verifyPlan(expected: RecordData, saved: RecordData) {
       ? {
           prices: Object.fromEntries(
             Object.entries(record.prices).filter(
-              ([, value]) => value != null && value !== '' && Number(value) !== 0,
+              ([, value]) => value != null && value !== '',
             ),
           ),
         }

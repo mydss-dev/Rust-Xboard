@@ -23,7 +23,7 @@ it.each([
       if (path.endsWith('server/group/fetch')) return json([{ id: 7, name: '分组' }])
       if (path.endsWith('server/manage/getNodes'))
         return json(reference === 'node' ? [{ group_ids: ['7'] }] : [])
-      if (path.endsWith('plan/fetch')) return json(reference === 'plan' ? [{ group_id: 7 }] : [])
+      if (path.endsWith('plan/fetch')) return json(reference === 'plan' ? [{ group_id: 7, prices: {} }] : [])
       if (path.endsWith('user/fetch'))
         return new Response(
           JSON.stringify({ data: {

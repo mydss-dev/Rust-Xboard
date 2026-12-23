@@ -45,7 +45,7 @@ function fixture() {
     const failure = () => json({ message: canary, errors: { config: [canary] } }, Number(mode))
     if (p === 'user/getUserInfoById')
       return mode === 'read404' ? json({}, 404) : json({ data: user })
-    if (p === 'plan/fetch') return json({ data: mode === 'missing-plan' ? [] : [{ id: 1 }] })
+    if (p === 'plan/fetch') return json({ data: mode === 'missing-plan' ? [] : [{ id: 1, prices: {} }] })
     if (p?.includes('/history'))
       return json({
         data: {

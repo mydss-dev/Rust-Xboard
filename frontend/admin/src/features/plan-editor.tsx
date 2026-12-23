@@ -218,7 +218,7 @@ export function PlanEditor({
         <TabsContent value="prices">
           <div className="mb-3 flex items-center gap-1.5">
             <span className="text-sm font-medium">价格设置</span>
-            <ContextHelp label="价格设置说明">留空或填 0 则不提供对应购买选项。</ContextHelp>
+            <ContextHelp label="价格设置说明">留空表示不提供该周期，填 0 表示免费。</ContextHelp>
           </div>
           <div className="form-grid">
             {planPeriods.map(([key, label]) => (

@@ -180,7 +180,26 @@ export class XboardApi {
     return result
   }
   async list(path: string, signal?: AbortSignal) {
-    return records(await this.admin(path, undefined, { signal }))
+    const rows = records(await this.admin(path, undefined, { signal }))
+    // Rust plan/fetch returns cents. The admin form, order defaults and plan/save use yuan.
+    if (path !== 'plan/fetch') return rows
+    return rows.map((row): RecordData => {
+      if (!isRecord(row.prices)) throw new ApiError('套餐价格格式异常，请重新加载')
+      const prices = Object.fromEntries(
+        Object.entries(row.prices).map(([period, cents]) => {
+          if (cents == null) return [period, null]
+          if (
+            typeof cents !== 'number' ||
+            !Number.isSafeInteger(cents) ||
+            cents < 0 ||
+            Math.round((cents / 100) * 100) !== cents
+          )
+            throw new ApiError('套餐价格必须为非负整数分，请核对接口数据')
+          return [period, cents / 100]
+        }),
+      )
+      return { ...row, prices }
+    })
   }
   async paged(resource: 'user' | 'order', query: RecordData, signal?: AbortSignal) {
     return pagination(
