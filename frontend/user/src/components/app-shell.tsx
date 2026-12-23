@@ -9,7 +9,7 @@ import { AppNavigationProvider } from '@/features/navigation/navigation-context'
 import { isRootPage } from '@/lib/app-navigation'
 function Shell(){
  const location=useLocation()
- return <SidebarProvider className={'ios-shell '+(isRootPage(location.pathname)?'is-root-page':'is-task-page')} style={{'--sidebar-width':'220px','--header-height':'60px'} as CSSProperties}>
+ return <SidebarProvider className={'ios-shell '+(isRootPage(location.pathname)?'is-root-page':'is-task-page')} style={{'--sidebar-width':'248px','--header-height':'60px'} as CSSProperties}>
   <AppSidebar variant='inset'/>
   <SidebarInset className='ios-main'><SiteHeader/><main id='main-content' className='ios-content @container/main'><RouteChunkErrorBoundary resetKey={location.pathname+location.search}><Suspense fallback={<div className='ios-page-loading' role='status'>页面加载中…</div>}><Outlet/></Suspense></RouteChunkErrorBoundary></main></SidebarInset><MobileTabBar/>
  </SidebarProvider>

@@ -93,8 +93,8 @@ input[type=password]::-webkit-credentials-auto-fill-button{visibility:hidden}
 .ios-shell [data-slot=sidebar-menu-button]{min-height:44px;border:0!important;border-radius:10px;box-shadow:none!important;font-size:14px}
 .ios-shell [data-slot=sidebar-menu-button][data-active=true]{background:var(--sidebar-accent)!important;color:var(--sidebar-accent-foreground)!important}
 .ios-shell [data-slot=sidebar-menu-button][data-active=true] svg{color:var(--primary)!important}
-.ios-shell [data-slot=sidebar-header]{padding:26px 18px 12px}
-.ios-shell [data-slot=sidebar-footer]{padding:16px 12px 24px}
+.ios-shell [data-slot=sidebar-header]{padding:18px 16px 8px}
+.ios-shell [data-slot=sidebar-footer]{padding:10px 12px 14px}
 .ios-main{min-width:0;margin:0!important;border-radius:0!important;background:var(--background)!important;box-shadow:none!important}
 .ios-header{position:sticky;top:0;z-index:30;height:60px;display:flex;align-items:center;gap:14px;padding:0 32px;border-bottom:.5px solid var(--border);background:color-mix(in srgb,var(--background) 82%,transparent);backdrop-filter:blur(20px) saturate(180%)}
 .ios-header-brand{font-size:13px;color:var(--muted-foreground)}
@@ -456,7 +456,11 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 @media(max-width:767px){.gift-section{padding:18px}.gift-reward-list>div{gap:12px}.account-detail-content{max-width:none}}
 
 /* Five roots; task navigation has a distinct, compact hierarchy. */
-.sidebar-brand{font-size:17px;font-weight:650;gap:10px}
+.sidebar-brand{min-height:52px!important;padding:6px 10px!important;gap:11px;border-radius:14px!important}
+.sidebar-brand-mark{display:grid;place-items:center;width:34px;height:34px;flex-shrink:0;border-radius:11px;background:var(--primary);color:var(--primary-foreground);box-shadow:0 8px 18px color-mix(in srgb,var(--primary) 24%,transparent)}
+.sidebar-brand-copy{display:flex;min-width:0;flex-direction:column;gap:2px;line-height:1.1}
+.sidebar-brand-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:16px;font-weight:700;letter-spacing:-.025em}
+.sidebar-brand-copy small{font-size:11px;font-weight:500;color:var(--muted-foreground);letter-spacing:.02em}
 .ios-shell [data-slot=sidebar-content]{padding-top:18px}
 .ios-shell [data-slot=sidebar-menu]{gap:4px}
 .desktop-page-path{display:flex;align-items:center;gap:10px;min-width:0;font-size:13px;color:var(--muted-foreground)}
@@ -487,8 +491,14 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 }
 
 /* Purposeful desktop navigation; compact task content on phones. */
-.ios-shell [data-slot=sidebar-group-label]{font-size:11px;letter-spacing:0;text-transform:none;height:28px;padding-inline:12px;color:var(--muted-foreground)}
-.ios-shell [data-slot=sidebar-content]{padding-top:6px}
+.ios-shell [data-slot=sidebar-content]{padding:10px 8px 6px}
+.ios-shell [data-slot=sidebar-group]{padding-top:8px;padding-bottom:0}
+.ios-shell [data-slot=sidebar-group]+[data-slot=sidebar-group]{margin-top:5px;border-top:1px solid color-mix(in srgb,var(--sidebar-border) 70%,transparent);padding-top:10px}
+.ios-shell [data-slot=sidebar-group-label]{font-size:10px;letter-spacing:.12em;text-transform:uppercase;height:24px;padding-inline:12px;color:var(--muted-foreground);font-weight:700}
+.ios-shell [data-slot=sidebar-menu-button]{min-height:46px;border-radius:12px!important;padding-inline:12px!important;font-size:14px!important}
+.ios-shell [data-slot=sidebar-menu-button]:hover{background:color-mix(in srgb,var(--sidebar-accent) 55%,transparent)!important}
+.ios-shell [data-slot=sidebar-menu-button][data-active=true]{background:var(--sidebar-accent)!important;box-shadow:inset 3px 0 0 var(--primary)!important}
+.ios-shell [data-slot=sidebar-menu-button][data-active=true] span{font-weight:650}
 .ios-shell [data-slot=sidebar-footer]{padding:12px}
 .sidebar-account{display:flex;align-items:center;min-width:0;border:1px solid var(--border);border-radius:12px;background:var(--card)}
 .sidebar-account-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1;min-height:58px;padding:8px}

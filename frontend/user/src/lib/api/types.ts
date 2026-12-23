@@ -44,6 +44,7 @@ export type Plan = {
   content?: string | null;
   transfer_enable?: number | null;
   device_limit?: number | null;
+  speed_limit?: number | null;
   month_price?: number | null;
   quarter_price?: number | null;
   half_year_price?: number | null;
@@ -52,6 +53,17 @@ export type Plan = {
   three_year_price?: number | null;
   onetime_price?: number | null;
   reset_price?: number | null;
+};
+
+export type Coupon = {
+  id: number;
+  code: string;
+  name: string;
+  type: number;
+  value: number;
+  show: boolean;
+  started_at: number;
+  ended_at: number;
 };
 
 export type OrderPlan = {

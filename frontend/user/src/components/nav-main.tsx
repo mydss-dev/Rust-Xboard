@@ -29,7 +29,7 @@ export function NavMain({
   const location = useLocation()
 
   return (
-    <SidebarGroup className='px-3 py-3'>
+    <SidebarGroup className='sidebar-nav-group px-3 py-2'>
       {label&&<SidebarGroupLabel className='px-3 text-[11px] font-semibold tracking-[0.14em] text-sidebar-foreground/55 uppercase'>{label}</SidebarGroupLabel>}
       <SidebarGroupContent>
         <SidebarMenu className='space-y-0.5'>
