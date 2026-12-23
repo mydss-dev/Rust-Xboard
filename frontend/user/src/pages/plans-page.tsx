@@ -1,21 +1,20 @@
 import { orderName } from '@/lib/api/services/orders'
 import { PlanFeatures } from '@/components/plan-features'
-import { Gauge, LayoutGrid, MonitorSmartphone } from 'lucide-react'
+import { CreditCard, Gauge, LayoutGrid, MonitorSmartphone } from 'lucide-react'
+import { PlanCheckoutDialog } from '@/components/plan-checkout-dialog'
 import { canResetTraffic, subscriptionLifecycle } from '@/lib/subscription-lifecycle'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { IconCreditCard } from '@tabler/icons-react'
 import { toast } from 'sonner'
 import { PageHeader } from '@/components/page-header'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '@/features/auth/auth-context'
 import type { Plan } from '@/lib/api/types'
 import { createOrder, getOrders } from '@/lib/api/services/orders'
-import { checkCoupon, getPlans } from '@/lib/api/services/user'
+import { getPlans } from '@/lib/api/services/user'
 import { formatBytes, formatCurrency } from '@/lib/format'
 import { planOrderPayload } from '@/lib/plan-order'
 
@@ -80,8 +79,7 @@ export function PlansPage() {
   const plansQuery = useQuery({ queryKey: ['plans'], queryFn: getPlans })
   const ordersQuery = useQuery({ queryKey: ['orders'], queryFn: getOrders })
   const [selectedRecurringPeriod, setSelectedRecurringPeriod] = useState<RecurringPeriodKey>('month_price')
-  const [couponCode, setCouponCode] = useState('')
-  const [couponNotice, setCouponNotice] = useState<{ message: string; tone: 'success' | 'error' } | null>(null)
+  const [checkout, setCheckout] = useState<{ plan: Plan; period: PeriodKey } | null>(null)
 
   const plans = useMemo(() => plansQuery.data ?? [], [plansQuery.data])
   const orders = useMemo(() => ordersQuery.data ?? [], [ordersQuery.data])
@@ -115,17 +113,7 @@ export function PlansPage() {
     },
   })
 
-  const couponMutation = useMutation({
-    mutationFn: checkCoupon,
-  })
-
-  function couponDiscount(coupon: { type: number; value: number }, amount: number) {
-    if (coupon.type === 1) return Math.min(amount, coupon.value)
-    if (coupon.type === 2) return Math.min(amount, Math.round(amount * coupon.value / 100))
-    return 0
-  }
-
-  async function handlePurchase(plan: Plan, period: PeriodKey, unsupportedMessage = '当前套餐暂不支持该购买方式') {
+  function handlePurchase(plan: Plan, period: PeriodKey, unsupportedMessage = '当前套餐暂不支持该购买方式') {
     if (!ordersQuery.isSuccess || createOrderMutation.isPending) return
     if (latestPendingOrder || latestProcessingOrder) {
       navigate('/orders?trade_no='+encodeURIComponent((latestPendingOrder??latestProcessingOrder).trade_no))
@@ -142,22 +130,7 @@ export function PlansPage() {
       return
     }
 
-    const coupon = couponCode.trim()
-    if (coupon) {
-      try {
-        const checked = await couponMutation.mutateAsync({ code: coupon, plan_id: plan.id, period })
-        const discount = couponDiscount(checked, displayPrice)
-        setCouponNotice({
-          tone: 'success',
-          message: `${checked.name || '优惠券'}已验证${discount > 0 ? `，预计减免 ${formatCurrency(discount)}` : ''}`,
-        })
-      } catch (error) {
-        setCouponNotice({ tone: 'error', message: getErrorMessage(error, '优惠券无效或不适用于当前套餐') })
-        toast.error(getErrorMessage(error, '优惠券无效或不适用于当前套餐'))
-        return
-      }
-    }
-    createOrderMutation.mutate(planOrderPayload(plan.id, period, coupon))
+    setCheckout({ plan, period })
   }
 
   function renderPlan(plan: Plan, mode: 'recurring'|'oneTime') {
@@ -172,15 +145,14 @@ export function PlansPage() {
       <div className='plan-specs'><span><LayoutGrid aria-hidden='true'/>流量 {formatPlanTraffic(plan.transfer_enable)}</span>{plan.device_limit !== undefined && <span><MonitorSmartphone aria-hidden='true'/>{plan.device_limit == null || plan.device_limit === 0 ? '设备不限' : `设备 ${plan.device_limit} 台`}</span>}{plan.speed_limit !== undefined && <span><Gauge aria-hidden='true'/>{plan.speed_limit == null || plan.speed_limit === 0 ? '不限速' : `限速 ${plan.speed_limit} Mbps`}</span>}</div>
       {saving&&<p className='mt-2 text-xs text-primary'>年付比连续月付节省 {formatCurrency(saving)}</p>}
       {plan.content&&<PlanFeatures content={plan.content}/>}
-      <Button className='plan-purchase mt-4 w-full' variant={blockedOrder?'secondary':'default'} disabled={!!blockedOrder||!ordersQuery.isSuccess||createOrderMutation.isPending||couponMutation.isPending||price==null} onClick={()=>handlePurchase(plan,period.key)}>{price==null?'暂无该周期':latestPendingOrder?'请先处理待支付订单':latestProcessingOrder?'等待订单开通':couponMutation.isPending?'校验优惠券…':createOrderMutation.isPending?'创建中…':'选择此套餐'}</Button>
+      <Button className='plan-purchase mt-4 w-full' variant={blockedOrder?'secondary':'default'} disabled={!!blockedOrder||!ordersQuery.isSuccess||createOrderMutation.isPending||price==null} onClick={()=>handlePurchase(plan,period.key)}>{price==null?'暂无该周期':latestPendingOrder?'请先处理待支付订单':latestProcessingOrder?'等待订单开通':createOrderMutation.isPending?'创建中…':'选择此套餐'}</Button>
     </CardContent></Card>
   }
   return <div className='ios-page plans-page'>
-    <PageHeader title='订购套餐' actions={<Button asChild variant='outline'><Link to='/orders'><IconCreditCard className='size-4'/>查看订单</Link></Button>}/>
+    <PageHeader title='订购套餐' actions={<Button asChild variant='outline'><Link to='/orders'><CreditCard className='size-4'/>查看订单</Link></Button>}/>
     <div className='space-y-5 px-4 lg:px-6'>
       <div className='plan-account-summary'>
-        <span className='min-w-0 break-words'>当前套餐 · <strong>{currentPlanName}</strong></span>
-        <span className='text-xs text-muted-foreground'>{life.expiryLabel}</span>
+        <div className='plan-account-info'><span className='min-w-0 break-words'>当前套餐 · <strong>{currentPlanName}</strong></span><span className='text-xs text-muted-foreground'>{life.expiryLabel}</span></div>
         {resetPlan && (
           <Button variant='outline' disabled={!!blockedOrder || !ordersQuery.isSuccess || createOrderMutation.isPending}
             onClick={() => handlePurchase(resetPlan, 'reset_price')}>
@@ -188,26 +160,26 @@ export function PlansPage() {
           </Button>
         )}
       </div>
-      <div className='max-w-xl rounded-2xl border bg-card p-4'>
-        <label htmlFor='plan-coupon-code' className='mb-2 block text-sm font-medium'>优惠券码（选填）</label>
-        <Input
-          id='plan-coupon-code'
-          name='coupon_code'
-          autoComplete='off'
-          maxLength={128}
-          placeholder='输入优惠券码'
-          value={couponCode}
-          disabled={!!blockedOrder || !ordersQuery.isSuccess || createOrderMutation.isPending || couponMutation.isPending}
-          onChange={event => { setCouponCode(event.target.value); setCouponNotice(null) }}
-        />
-        <p className={'mt-2 text-xs ' + (couponNotice?.tone === 'error' ? 'text-destructive' : 'text-muted-foreground')}>
-          {couponNotice?.message ?? '选择套餐时会自动校验优惠券，并显示预计减免。'}
-        </p>
-      </div>
       {ordersQuery.isPending?<p role='status' className='text-sm text-muted-foreground'>正在确认订单状态…</p>:ordersQuery.isError?<div role='alert' className='ios-inline-error'>无法确认订单状态，请重试后选购。<Button variant='ghost' onClick={()=>void ordersQuery.refetch()}>重试</Button></div>:latestPendingOrder||latestProcessingOrder?<Link className='plan-order-notice' to={'/orders?trade_no='+encodeURIComponent((latestPendingOrder??latestProcessingOrder).trade_no)}><span><strong>{latestPendingOrder?'有待支付订单':'订单开通中'}</strong><span className='mt-1 block text-xs text-muted-foreground'>{orderName(latestPendingOrder??latestProcessingOrder)} · {formatCurrency((latestPendingOrder??latestProcessingOrder).total_amount)}</span></span><span className='shrink-0 text-sm text-primary'>查看订单 ›</span></Link>:null}
       {plansQuery.isPending?<div className='grid gap-4 md:grid-cols-2' role='status' aria-label='加载套餐'>{[1,2].map(i=><div key={i} className='h-60 animate-pulse rounded-2xl bg-muted'/>)}</div>:plansQuery.isError?<div className='ios-inline-error' role='alert'>套餐加载失败<Button variant='ghost' onClick={()=>void plansQuery.refetch()}>重试</Button></div>:!plans.length?<p className='py-8 text-center text-sm text-muted-foreground'>暂无可购买的套餐</p>:null}
       {!!recurringPlans.length&&<section className='space-y-4'><h2 className='ios-section-label'>周期套餐</h2><div className='ios-plan-segments'>{availableRecurringOptions.map(option=><button key={option.key} type='button' aria-pressed={activeRecurringPeriod===option.key} onClick={()=>setSelectedRecurringPeriod(option.key)} className={'ios-plan-segment '+(activeRecurringPeriod===option.key?'is-active':'')}>{option.label}</button>)}</div><div className='plan-grid'>{recurringPlans.map(plan=>renderPlan(plan,'recurring'))}</div></section>}
       {!!oneTimePlans.length&&<section className='space-y-4'><h2 className='ios-section-label'>一次性套餐</h2><div className='plan-grid'>{oneTimePlans.map(plan=>renderPlan(plan,'oneTime'))}</div></section>}
     </div>
+    {checkout && <PlanCheckoutDialog
+      key={checkout.plan.id + ':' + checkout.period}
+      plan={checkout.plan}
+      period={checkout.period}
+      periodLabel={recurringPeriodOptions.find(option => option.key === checkout.period)?.label ?? (checkout.period === 'reset_price' ? '流量重置包' : oneTimePeriod.label)}
+      onClose={() => setCheckout(null)}
+      onConfirm={async coupon => {
+        if (blockedOrder) {
+          setCheckout(null)
+          navigate('/orders?trade_no=' + encodeURIComponent(blockedOrder.trade_no))
+          return
+        }
+        if (checkout.period === 'reset_price' && !canResetTraffic(checkout.plan, subscribe, user)) throw new Error('当前套餐已无法重置流量，请刷新后重试')
+        await createOrderMutation.mutateAsync(planOrderPayload(checkout.plan.id, checkout.period, coupon))
+      }}
+    />}
   </div>
 }

@@ -31,6 +31,18 @@ test('tutorial links only target a real local guide', () => {
   assert.equal(clientGuideHref('quantumult-x'), null)
 })
 const { clashClientDownloadUrl } = await load('client-downloads')
+const { couponDiscount } = await load('coupon-discount')
+test('coupon previews use cents, round percentage discounts and never exceed the order amount', () => {
+  assert.equal(couponDiscount({ type: 1, value: 500 }, 2580), 500)
+  assert.equal(couponDiscount({ type: 2, value: 15 }, 2580), 387)
+  assert.equal(couponDiscount({ type: 2, value: 15 }, 1281), 192)
+  assert.equal(couponDiscount({ type: 1, value: 5000 }, 2580), 2580)
+  assert.equal(couponDiscount({ type: 2, value: 0 }, 0), 0)
+})
+test('invalid coupon responses cannot produce a misleading order preview', () => {
+  for (const coupon of [{ type: 3, value: 20 }, { type: 1, value: -1 }, { type: 2, value: NaN }, { type: 1, value: 0.5 }]) assert.throws(() => couponDiscount(coupon, 2580))
+  assert.throws(() => couponDiscount({ type: 2, value: 15 }, -100))
+})
 test('unconfigured and legacy core downloads use official GUI guidance', () => {
   for (const value of [undefined, '', 'javascript:alert(1)', 'https://github.com/MetaCubeX/mihomo/releases/download/v1/core.zip']) {
     assert.equal(clashClientDownloadUrl(value, 'windows'), 'https://wiki.metacubex.one/startup/client/client/#windows')

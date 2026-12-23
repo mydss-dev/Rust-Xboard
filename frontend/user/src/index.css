@@ -291,7 +291,32 @@ a.ios-row:hover,button.ios-row:hover{background:var(--input)}
 .account-page .ios-row:has(.ios-switch){padding-top:6px;padding-bottom:6px}
 .account-page .ios-row>span:nth-child(3){max-width:52%;overflow-wrap:anywhere}
 .account-page button.ios-row:has(svg):focus-visible,.knowledge-article-row:focus-visible,.announcement-row:focus-visible,.ticket-list-row:focus-visible{outline:2px solid var(--primary);outline-offset:-3px}
-.plan-account-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 16px;font-size:13px}
+.plan-account-summary{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:16px 20px;border:1px solid var(--border);border-radius:14px;background:var(--card);font-size:13px}
+.plan-account-info{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;min-width:0}
+.plan-account-summary>[data-slot=button]{min-height:44px;white-space:nowrap;flex-shrink:0}
+.plan-checkout-dialog{display:flex;flex-direction:column;padding:0!important;gap:0;overflow:hidden;max-height:85svh}
+.plan-checkout-header{flex-shrink:0;padding:24px 28px 20px;border-bottom:1px solid var(--border)}
+.plan-checkout-body{min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:24px 28px}
+.plan-checkout-plan>span{font-size:12px;color:var(--muted-foreground)}
+.plan-checkout-plan h2{margin-top:8px;font-size:20px;line-height:1.5;font-weight:600;overflow-wrap:anywhere}
+.plan-checkout-plan p{margin-top:6px;font-size:14px;color:var(--muted-foreground)}
+.plan-checkout-coupon{margin-block:20px;border-block:1px solid var(--border)}
+.plan-coupon-toggle{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;text-align:left;color:var(--primary);font-size:14px}
+.plan-coupon-toggle>span{flex:1;min-width:0;overflow-wrap:anywhere}
+.plan-coupon-input{display:flex;align-items:center;gap:8px;padding-bottom:16px}
+.plan-coupon-input [data-slot=input]{min-width:0;height:44px}
+.plan-coupon-input [data-slot=button]{min-height:44px;flex-shrink:0}
+.plan-checkout-totals{display:grid;gap:16px;font-size:14px}
+.plan-checkout-totals>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px}
+.plan-checkout-totals dt{color:var(--muted-foreground)}
+.plan-checkout-totals dd{font-weight:600;overflow-wrap:anywhere}
+.plan-checkout-discount dd{color:var(--ios-green)}
+.plan-checkout-total{border-top:1px solid var(--border);padding-top:20px;margin-top:4px}
+.plan-checkout-total dd{font-size:28px;line-height:1.3}
+.plan-checkout-error{margin-top:16px;font-size:13px;line-height:1.6;color:var(--destructive)}
+.plan-checkout-footer{display:flex;justify-content:flex-end;gap:12px;flex-shrink:0;padding:20px 28px;border-top:1px solid var(--border)}
+.plan-checkout-footer [data-slot=button]{min-height:44px;white-space:nowrap}
+@media(max-width:767px){.plan-account-summary{padding:14px 16px;gap:12px}.plan-checkout-dialog{padding:0!important;max-height:90svh}.plan-checkout-header{padding:22px 20px 18px}.plan-checkout-body{padding:20px}.plan-checkout-footer{padding:16px 20px max(20px,env(safe-area-inset-bottom));gap:8px}.plan-checkout-footer>[data-slot=button]:last-child{flex:1}}
 .plan-order-notice{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--border);border-radius:14px;background:var(--card);font-size:14px}
 .plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px}
 .plan-card{padding-block:20px;gap:0}
