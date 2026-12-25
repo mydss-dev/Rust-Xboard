@@ -2038,6 +2038,10 @@ pub struct KnowledgeSaveRequest {
     pub show: Option<bool>,
 }
 
+fn explicit_port<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D::Error> {
+    Option::<i32>::deserialize(d).map(Some)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2163,8 +2167,4 @@ mod tests {
         assert_eq!(req.speed_limit, None);
         assert_eq!(req.device_limit, None);
     }
-}
-
-fn explicit_port<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i32>>, D::Error> {
-    Option::<i32>::deserialize(d).map(Some)
 }

@@ -290,7 +290,7 @@ pub(crate) fn clean_audit_record(action: &str, uri: &mut String, data: &mut Opti
     };
     if let Some(i) = uri.find('?') {
         if let Some(obj) = body.as_object_mut() {
-            for (key, _) in url::form_urlencoded::parse(uri[i + 1..].as_bytes()) {
+            for (key, _) in url::form_urlencoded::parse(&uri.as_bytes()[i + 1..]) {
                 obj.remove(key.split('[').next().unwrap_or_default());
             }
         }
