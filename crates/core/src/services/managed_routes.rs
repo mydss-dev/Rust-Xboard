@@ -96,7 +96,10 @@ pub async fn expand(
         rule["action"] = json!("block");
         rule["action_value"] = Value::Null;
         let Some(db) = pool else { continue };
-        let link:Option<(i64,Option<i64>,Option<i32>)>=sqlx::query_as("SELECT r.exit_node_id,r.exit_user_id,t.relay_port FROM v2_server_route r JOIN v2_server s ON s.id=$2 JOIN v2_server t ON t.id=r.exit_node_id WHERE r.id=$1 AND s.enabled AND t.enabled AND s.id<>t.id AND s.route_ids @> jsonb_build_array(r.id) AND r.action=$3 AND (r.action='proxy_node' OR (s.relay_valid_until>now() AND t.relay_valid_until>now() AND t.relay_state->'listener'='true'::jsonb AND s.relay_state->'targets' @> jsonb_build_array(t.id) AND EXISTS(SELECT FROM v2_server_machine WHERE id=s.machine_id AND is_active) AND EXISTS(SELECT FROM v2_server_machine WHERE id=t.machine_id AND is_active)))")
+        // Keep the configured relay outbound stable across runtime readiness changes.
+        // The node's authenticated relay runtime and exit user assignments fail closed
+        // until ready; a transient block config must not be stuck in a WS client.
+        let link:Option<(i64,Option<i64>,Option<i32>)>=sqlx::query_as("SELECT r.exit_node_id,r.exit_user_id,t.relay_port FROM v2_server_route r JOIN v2_server s ON s.id=$2 JOIN v2_server t ON t.id=r.exit_node_id WHERE r.id=$1 AND s.enabled AND t.enabled AND s.id<>t.id AND s.route_ids @> jsonb_build_array(r.id) AND r.action=$3 AND (r.action='proxy_node' OR (t.relay_port BETWEEN 1 AND 65535 AND EXISTS(SELECT FROM v2_server_machine WHERE id=s.machine_id AND is_active) AND EXISTS(SELECT FROM v2_server_machine WHERE id=t.machine_id AND is_active)))")
  .bind(rule["id"].as_i64()).bind(source).bind(action.as_str()).fetch_optional(db).await?;
         let Some((target, user, port)) = link else {
             continue;

@@ -52,7 +52,20 @@ async fn xb_postgres_contracts() {
     managed_routes::expand(Some(&db), 77, cfg.as_object_mut().unwrap())
         .await
         .unwrap();
-    assert_eq!(cfg["routes"][0]["action"], "block");
+    // An administratively valid route remains configured even before the
+    // machines report readiness. Actual exit user authorization is still empty.
+    assert_eq!(cfg["routes"][0]["action"], "proxy");
+    assert_eq!(cfg["routes"][0]["action_value"], "xboard-relay-88");
+    assert_eq!(
+        relay::run(&db, &dst, 2, Value::Null).await.unwrap()["sources"],
+        json!({})
+    );
+    let before_ready = s
+        .server_node_service()
+        .unwrap()
+        .build_raw_node_config(src.require_node().unwrap())
+        .await
+        .unwrap();
     assert_eq!(cfg["routes"][1]["action_value"], "xboard-exit-88-91");
     let csr = std::fs::read_to_string(std::env::var("XB_CSR").unwrap()).unwrap();
     let cert = relay::run(&db, &src, 1, json!({"csr":csr})).await.unwrap();
@@ -80,6 +93,28 @@ async fn xb_postgres_contracts() {
         .await
         .unwrap();
     assert_eq!(cfg["routes"][0]["action_value"], "xboard-relay-88");
+    assert_eq!(cfg["routes"], before_ready["routes"]);
+    assert_eq!(cfg["custom_outbounds"], before_ready["custom_outbounds"]);
+    // Losing readiness must revoke the exit's per-source user assignment even
+    // though the configured outbound remains stable.
+    relay::readiness(&db, &dst, &json!({"listener":false}), 180)
+        .await
+        .unwrap();
+    assert_eq!(
+        relay::run(&db, &dst, 2, Value::Null).await.unwrap()["sources"],
+        json!({})
+    );
+    let not_ready = s
+        .server_node_service()
+        .unwrap()
+        .build_raw_node_config(src.require_node().unwrap())
+        .await
+        .unwrap();
+    assert_eq!(not_ready["routes"], before_ready["routes"]);
+    assert_eq!(not_ready["custom_outbounds"], before_ready["custom_outbounds"]);
+    relay::readiness(&db, &dst, &json!({"listener":true}), 180)
+        .await
+        .unwrap();
     relay::run(
         &db,
         &dst,
