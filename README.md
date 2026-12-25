@@ -205,7 +205,7 @@ git apply /path/to/Rust-Xboard/docs/patches/xboard-node-v1.13-xray-v26.patch
 在普通 Linux 宿主机上从源码构建、由 systemd 托管（`Restart=always`），PostgreSQL 与 Redis 直接跑在宿主机上，反向代理（Caddy / Nginx）自选。完整步骤、目录布局、环境变量与升级/恢复流程见 **[docs/host-deployment.md](docs/host-deployment.md)**：
 
 ```bash
-git clone -b feature/xb-parity https://github.com/mydss-dev/Rust-Xboard.git
+git clone https://github.com/mydss-dev/Rust-Xboard.git
 cd Rust-Xboard
 # 按 docs/host-deployment.md 准备 PostgreSQL / Redis 后：
 sudo bash deploy/host/install.sh
