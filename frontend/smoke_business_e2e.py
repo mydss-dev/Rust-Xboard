@@ -49,7 +49,10 @@ def create_node(admin):
         dlg.get_by_label(field, exact=False).fill(value)
     dlg.get_by_role("tab", name="路由与权限").click()
     dlg.get_by_label("关联机器", exact=True).select_option("1")
-    dlg.get_by_role("checkbox", name="权限组 XB browser-only group", exact=True).check()
+    choice = dlg.get_by_role("checkbox", name="权限组 XB browser-only group", exact=True)
+    # Click the visible choice card, the accessible input is intentionally screen-reader-only.
+    choice.locator("..").click()
+    expect(choice).to_be_checked()
     with response(admin, ADMIN + "server/manage/save", "POST") as saved:
         dlg.get_by_role("button", name="创建节点", exact=True).click()
     assert saved.value.ok, f"node create HTTP {saved.value.status}"
