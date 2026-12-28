@@ -198,7 +198,7 @@ export function nodePayload(original: RecordData, changes: RecordData): RecordDa
       bounds.some((part) => !/^\d+$/.test(part) || Number(part) < 1 || Number(part) > 65535) ||
       (bounds.length === 2 && Number(bounds[0]) > Number(bounds[1])))
     throw Error('连接端口必须是 1 到 65535 的整数或递增端口范围（例如：10016-10020）')
-  result.port = publicPort
+  result.port = bounds.join('-')
   if (result.rate == null || result.rate === '' || !Number.isFinite(Number(result.rate)) || Number(result.rate) < 0)
     throw new Error('倍率必须是非负数')
   if (!isRecord(result.protocol_settings)) throw new Error('协议配置必须是 JSON 对象')

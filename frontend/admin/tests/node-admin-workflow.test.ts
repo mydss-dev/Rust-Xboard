@@ -13,7 +13,7 @@ it.each(['abc','0','65536','1.5','1e3','+443','-443','65536-65537','443-0','900-
     expect(() => nodePayload({ ...base, id: 1 }, { port })).toThrow('连接端口')
   },
 )
-it.each(['1', '443', '65535', '1-65535', '443-443', '10016 - 10020'])(
+it.each(['1', '443', '65535', '1-65535', '443-443', '10016-10020'])(
   'accepts valid public port %s without converting a range to a number', (port) => {
     expect(nodePayload({ ...base, port }, {}).port).toBe(port)
   },
@@ -60,4 +60,8 @@ it('rejects a SIP003 plugin on a managed Shadowsocks node, retaining external-no
   expect(nodePayload(ss, { machine_id: null }).protocol_settings).toEqual(ss.protocol_settings)
   expect(nodePayload(ss, { machine_id: 1, protocol_settings: { cipher: 'aes-128-gcm', plugin: '' } }).protocol_settings)
     .toEqual({ cipher: 'aes-128-gcm', plugin: '' })
+})
+
+it('normalizes whitespace around an ascending public range for downstream parsers', () => {
+  expect(nodePayload({ ...base, port: ' 10016 - 10020 ' }, {}).port).toBe('10016-10020')
 })

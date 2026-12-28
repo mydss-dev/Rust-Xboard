@@ -2684,6 +2684,7 @@ impl AdminService {
             _ => return Err(AppError::validation("连接端口不能为空")),
         };
         validate_public_node_port(&port_str)?;
+        let port_str = port_str.split('-').map(str::trim).collect::<Vec<_>>().join("-");
         let rate_raw = match &req.rate {
             Value::Number(n) => n.to_string(),
             Value::String(s) => s.trim().to_string(),
