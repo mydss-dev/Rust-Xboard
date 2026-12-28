@@ -6,6 +6,7 @@ import hmac
 import time
 import struct
 import zlib
+import traceback
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
@@ -17,6 +18,16 @@ from smoke_auth_links import exercise_auth_links
 origin = os.environ["XB_TEST_ORIGIN"]
 assert origin.startswith("http://127.0.0.1:")
 email = "xb@example.org"
+
+
+def assert_success(response):
+    """Report API failure without dumping request/session credentials."""
+    if not response.ok:
+        try:
+            message = response.json().get("message", "")
+        except Exception:
+            message = ""
+        raise AssertionError(f"{urlsplit(response.url).path}: HTTP {response.status} {message}")
 
 
 def check_templates(page):
@@ -153,7 +164,7 @@ def check_secret_saves(admin):
     editor.get_by_label('通信密钥', exact=True).fill('fixture-payment-key-v1')
     with expect_api(admin, '/api/v2/fixture/payment/save') as created:
         editor.get_by_role('button', name='创建渠道', exact=True).click()
-    assert created.value.ok
+    assert_success(created.value)
     editor.wait_for(state='hidden')
     row = admin.locator('tbody tr').filter(has_text='XB fixture masked channel')
     row.get_by_role('button', name='渠道 XB fixture masked channel 更多操作').click()
@@ -163,7 +174,7 @@ def check_secret_saves(admin):
     editor.get_by_label('通信密钥', exact=True).fill('fixture-payment-key-v2')
     with expect_api(admin, '/api/v2/fixture/payment/save') as changed:
         editor.get_by_role('button', name='保存更改', exact=True).click()
-    assert changed.value.ok
+    assert_success(changed.value)
     editor.wait_for(state='hidden')
     expect(row).to_have_count(1)
     print('fixture SMTP save and payment create/change acknowledged and masked readback passed', flush=True)
@@ -348,12 +359,22 @@ def exercise_first_batch(browser):
             ledger_row.get_by_text(terminal, exact=True).wait_for()
             assert ledger_row.get_by_role('button', name='确认收款', exact=True).count() == 0
         print('first-batch browser registration, duplicate rejection, attachment, ticket status and reconciliation marks passed', flush=True)
-        check_secret_saves(admin)
-        check_node_auth_settings(admin)
-        check_notices(browser, admin)
-        exercise_plans_gifts(browser)
-        unused_recovery = check_admin_two_factor(browser, admin)
-        exercise_auth_links(browser, origin, unused_recovery)
+        failures = []
+        for label, check in [
+            ("SMTP/payment settings", lambda: check_secret_saves(admin)),
+            ("node authentication", lambda: check_node_auth_settings(admin)),
+            ("login notices", lambda: check_notices(browser, admin)),
+            ("plans and gift cards", lambda: exercise_plans_gifts(browser)),
+            ("administrator 2FA and auth links", lambda: exercise_auth_links(
+                browser, origin, check_admin_two_factor(browser, admin))),
+        ]:
+            try:
+                admin.goto('/fixture/users')
+                check()
+            except Exception:
+                traceback.print_exc()
+                failures.append(label)
+        assert not failures, failures
     finally:
         user_context.close()
         admin_context.close()

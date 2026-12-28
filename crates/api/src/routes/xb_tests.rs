@@ -325,6 +325,8 @@ async fn check_web(s: &AppState) {
         .set("subscribe_url", json!("https://sub.example.org"))
         .await
         .unwrap();
+    // Payment channel creation requires a configured site URL. Use only the fixture host.
+    c.settings.set("app_url", json!("https://fixture.example.org")).await.unwrap();
     // Explicit fixture switches: cover registration without a mail code and
     // real image upload, not production configuration.
     for (key, value) in [
