@@ -39,9 +39,13 @@ const booleans: Record<string, string> = {
   default_remind_expire: '默认开启到期提醒',
   default_remind_traffic: '默认开启流量提醒',
   server_ws_enable: '启用 WebSocket 通信',
+  fast_cutoff_enable: '启用快速断开',
+  real_ip_resolve_enable: '解析真实客户端 IP',
+  node_auth_require_machine_token: '强制机器令牌认证',
   remind_mail_enable: '启用提醒邮件',
   telegram_bot_enable: '启用 Telegram 机器人',
   email_verify: '注册邮箱验证',
+  login_with_mail_link_enable: '启用邮箱快捷登录',
   safe_mode_enable: '安全模式',
   email_whitelist_enable: '启用邮箱白名单',
   email_gmail_limit_enable: '限制 Gmail 别名注册',
@@ -217,7 +221,12 @@ export const maskedConfigKeys = new Set([
   'recaptcha_v3_secret_key',
   'turnstile_secret_key',
 ])
-const readonlyKeys = new Set(['frontend_admin_path', 'recaptcha_enable', 'frontend_theme'])
+const readonlyKeys = new Set([
+  'frontend_admin_path',
+  'recaptcha_enable',
+  'frontend_theme',
+  'node_auth_require_machine_token',
+])
 add('recaptcha_enable', '旧版验证码开关（兼容回显）', 'boolean')
 export const configSensitive = (key: string) =>
   /password|token|secret|key|email_username|secure_path|frontend_admin_path/i.test(key)
@@ -235,7 +244,9 @@ export function configField(key: string, value: unknown): FieldSpec {
             ? '兼容回显字段，实际使用 captcha_enable；不单独保存。'
             : key === 'frontend_theme'
               ? '后端内置主题兼容项，前后端分离部署通常不适用；如需切换请到内置主题页面。'
-              : '旧版兼容字段，当前接口不支持修改。'
+              : key === 'node_auth_require_machine_token'
+                ? undefined // Dedicated password-authenticated action, never generic config/save.
+                : '旧版兼容字段，当前接口不支持修改。'
           : specs[key].hint,
       }
     : {

@@ -65,6 +65,10 @@ const groups: Record<string, readonly [title: string, keys: readonly string[]][]
   ],
   server: [
     ['节点连接', ['server_token', 'server_pull_interval', 'server_push_interval']],
+    [
+      '认证与连接控制',
+      ['node_auth_require_machine_token', 'fast_cutoff_enable', 'real_ip_resolve_enable'],
+    ],
     ['WebSocket', ['server_ws_enable', 'server_ws_url']],
   ],
   email: [
@@ -99,6 +103,7 @@ const groups: Record<string, readonly [title: string, keys: readonly string[]][]
   ],
   safe: [
     ['管理端访问', ['secure_path', 'safe_mode_enable']],
+    ['用户登录', ['login_with_mail_link_enable']],
     [
       '注册邮箱',
       [

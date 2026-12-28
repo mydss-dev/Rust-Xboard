@@ -10,7 +10,7 @@ use utoipa_axum::routes;
 use xboard_core::services::passport::{
     AuthDataResponse, ForgetPasswordRequest, InvitePvRequest, LoginOutcome, LoginRequest,
     LoginResponse, MailLinkRequest, QuickLoginUrlRequest, RegisterRequest, SendEmailVerifyRequest,
-    Token2LoginOutcome, Token2LoginQuery, TwoFactorLoginRequest,
+    Token2LoginOutcome, Token2LoginQuery, Token2LoginResponse, TwoFactorLoginRequest,
 };
 
 use crate::extractors::{ClientIp, FlexibleBody};
@@ -219,7 +219,7 @@ pub async fn login_with_mail_link(
         ("redirect" = Option<String>, Query, description = "Frontend redirect route")
     ),
     responses(
-        (status = 200, description = "Token exchanged for session", body = ApiEnvelope<AuthDataResponse>),
+        (status = 200, description = "Token exchanged for session or an admin 2FA challenge", body = ApiEnvelope<Token2LoginResponse>),
         (status = 302, description = "Redirected to frontend login route"),
         (status = 400, description = "Invalid or expired token")
     )
@@ -238,8 +238,23 @@ pub async fn token_to_login(
     {
         Token2LoginOutcome::Redirect(target) => Ok(Redirect::temporary(&target).into_response()),
         Token2LoginOutcome::Authenticated(auth_data) => {
-            Ok(ApiEnvelope::success(auth_data).into_response())
+            Ok(ApiEnvelope::success(Token2LoginResponse {
+                token: auth_data.token,
+                auth_data: auth_data.auth_data,
+                is_admin: auth_data.is_admin,
+                requires_two_factor: None,
+                two_factor_token: None,
+            }).into_response())
         }
+        Token2LoginOutcome::RequiresTwoFactor { challenge_token } => Ok(
+            ApiEnvelope::success(Token2LoginResponse {
+                requires_two_factor: Some(true),
+                two_factor_token: Some(challenge_token),
+                token: String::new(),
+                auth_data: String::new(),
+                is_admin: true,
+            }).into_response()
+        ),
     }
 }
 

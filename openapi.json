@@ -630,11 +630,11 @@
         ],
         "responses": {
           "200": {
-            "description": "Token exchanged for session",
+            "description": "Token exchanged for session or an admin 2FA challenge",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ApiEnvelope_AuthDataResponse"
+                  "$ref": "#/components/schemas/ApiEnvelope_Token2LoginResponse"
                 }
               }
             }
@@ -18877,6 +18877,51 @@
           }
         }
       },
+      "ApiEnvelope_Token2LoginResponse": {
+        "type": "object",
+        "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
+        "required": [
+          "status",
+          "message"
+        ],
+        "properties": {
+          "data": {
+            "type": "object",
+            "description": "One-time-token login response. Ordinary sessions retain the original\nAuthDataResponse wire shape; a protected administrator gets a challenge.",
+            "required": [
+              "token",
+              "auth_data",
+              "is_admin"
+            ],
+            "properties": {
+              "auth_data": {
+                "type": "string"
+              },
+              "is_admin": {
+                "type": "boolean"
+              },
+              "requires_two_factor": {
+                "type": "boolean",
+                "nullable": true
+              },
+              "token": {
+                "type": "string"
+              },
+              "two_factor_token": {
+                "type": "string",
+                "nullable": true
+              }
+            }
+          },
+          "error": {},
+          "message": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        }
+      },
       "ApiEnvelope_TrafficRankResponse": {
         "type": "object",
         "description": "Standard JSON response envelope aligned with legacy `App\\Helpers\\ApiResponse`.",
@@ -27840,6 +27885,34 @@
           },
           "enabled": {
             "type": "boolean"
+          }
+        }
+      },
+      "Token2LoginResponse": {
+        "type": "object",
+        "description": "One-time-token login response. Ordinary sessions retain the original\nAuthDataResponse wire shape; a protected administrator gets a challenge.",
+        "required": [
+          "token",
+          "auth_data",
+          "is_admin"
+        ],
+        "properties": {
+          "auth_data": {
+            "type": "string"
+          },
+          "is_admin": {
+            "type": "boolean"
+          },
+          "requires_two_factor": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "token": {
+            "type": "string"
+          },
+          "two_factor_token": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

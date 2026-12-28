@@ -1,10 +1,10 @@
+import { useCurrency } from '@/lib/use-currency'
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { checkCoupon } from '@/lib/api/services/user'
 import type { Plan } from '@/lib/api/types'
-import { formatCurrency } from '@/lib/format'
 import { couponDiscount, orderDiscountBreakdown } from '@/lib/coupon-discount'
 
 export function PlanCheckoutDialog({ plan, period, periodLabel, discountPercent = 0, onClose, onConfirm }: {
@@ -15,6 +15,7 @@ export function PlanCheckoutDialog({ plan, period, periodLabel, discountPercent 
   onClose: () => void
   onConfirm: (coupon: string) => Promise<void>
 }) {
+  const { formatCurrency } = useCurrency()
   const amount = plan[period] ?? 0
   const [code, setCode] = useState('')
   const [applied, setApplied] = useState<{ code: string; name: string; discount: number } | null>(null)

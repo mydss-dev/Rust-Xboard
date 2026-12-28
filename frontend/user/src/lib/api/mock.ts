@@ -1,6 +1,7 @@
 import type { InviteStat, KnowledgeArticle, NodeStatus, Notice, Order, OrderDetail, PaymentMethod, Plan, SubscribeInfo, Ticket, TicketDetail, UserInfo } from './types';
 
 export const mockUser: UserInfo = {
+  banned: false,
   email: 'demo@dk-theme.local',
   balance: 128,
   commission_balance: 36,
@@ -14,6 +15,8 @@ export const mockUser: UserInfo = {
 };
 
 export const mockSubscribe: SubscribeInfo = {
+  plan_id: 2,
+  currentPlan: { id: 2, name: 'Global Pro 年付版', reset_price: 1200 },
   next_reset_at: Math.floor(Date.now()/1000)+12*86400,
   reset_day: 12,
   reset_traffic_method: 1,
@@ -46,6 +49,8 @@ export const mockPlans: Plan[] = [
     quarter_price: 13800,
     half_year_price: 25800,
     year_price: 49000,
+    onetime_price: 60000,
+    reset_price: 1200,
     content: '<li>🚀 精品中转线路</li><li>⚡ 高峰时段稳定连接</li><li>🌐 多地区节点可选</li><li>📱 支持多平台客户端</li>',
   },
   {
@@ -228,8 +233,8 @@ export const mockTicketDetails: Record<number, TicketDetail> = {
 
 export const mockInvite: InviteStat = {
   codes: [
-    { code: 'INVITE-PLUS', status: 0, created_at: 1712500000 },
-    { code: 'INVITE-GIFT', status: 1, created_at: 1712000000 },
+    { code: 'INVITE-PLUS', pv: 24, status: 0, created_at: 1712500000 },
+    { code: 'INVITE-GIFT', pv: 0, status: 1, created_at: 1712000000 },
   ],
   stat: {
     commission_balance: 36,

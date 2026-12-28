@@ -1,3 +1,4 @@
+import { useCurrency } from '@/lib/use-currency'
 import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from 'react-router-dom'
@@ -7,13 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useAuth } from '@/features/auth/auth-context'
 import { createRecharge, getOrders, getPaymentMethods } from '@/lib/api/services/orders'
-import { formatCurrency, formatDateTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { apiErrorMessage } from '@/lib/api/error-message'
 
 const orderUrl = (trade: string) => '/orders?trade_no=' + encodeURIComponent(trade)
 const labels = ['待支付', '处理中', '已取消', '已到账', '已折抵']
 
 export function RechargePage() {
+  const { formatCurrency, currencyLabel, currencyReady } = useCurrency()
   const { user } = useAuth()
   const cache = useQueryClient()
   const navigate = useNavigate()
@@ -56,11 +58,11 @@ export function RechargePage() {
               <p role='status'>正在加载…</p> : pending ?
               <Button asChild className='w-full'><Link to={orderUrl(pending.trade_no)}>查看未完成订单</Link></Button> :
               !methods.data?.length ? <p>暂无可用支付方式。</p> : <>
-                <label className='block text-sm' htmlFor='recharge-amount'>金额（元）</label>
+                <label className='block text-sm' htmlFor='recharge-amount'>金额（{currencyLabel}）</label>
                 <Input id='recharge-amount' inputMode='decimal' value={amount} disabled={create.isPending}
-                  onChange={event => setAmount(event.target.value)} placeholder='1 元起'/>
-                <p className='text-xs text-muted-foreground'>单次 1 至 10,000 元，在订单中选择支付方式。</p>
-                <Button className='w-full' disabled={create.isPending || !amount || orders.isFetching}
+                  onChange={event => setAmount(event.target.value)} placeholder='1 起'/>
+                <p className='text-xs text-muted-foreground'>单次 1 至 10,000 {currencyLabel}，在订单中选择支付方式。</p>
+                <Button className='w-full' disabled={create.isPending || !amount || orders.isFetching || !currencyReady}
                   onClick={submit}>{create.isPending ? '创建中…' : '创建充值订单'}</Button>
               </>}
           </div>

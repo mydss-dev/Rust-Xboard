@@ -2,7 +2,7 @@ import axios from 'axios'
 import { apiClient } from '@/lib/api/client'
 import { appConfig } from '@/lib/config'
 import { mockUser } from '@/lib/api/mock'
-import { normalizeGiftHistory,normalizeGiftPreview,type GiftRewards } from '@/lib/api/normalizers/gift-card'
+import { normalizeGiftHistory,normalizeGiftPreview,normalizeGiftRedeem,type GiftRewards } from '@/lib/api/normalizers/gift-card'
 import type { ApiEnvelope } from '@/lib/api/types'
 export class GiftRedeemUncertainError extends Error {}
 const usedDemoCodes=new Set<string>()
@@ -22,23 +22,23 @@ export async function checkGiftCard(code:string){
  if(appConfig.enableMock){
   if(!['DEMO2026','MYSTERY2026','BLOCKED2026'].includes(code))throw new Error('兑换码不存在或已失效')
   const mystery=code==='MYSTERY2026'
-  return normalizeGiftPreview({code_info:{template:{name:mystery?'随机礼品卡示例':'账户余额礼品卡',description:'本地演示，不使用真实礼品卡。',type:mystery?3:1,type_name:mystery?'盲盒礼品卡':'通用礼品卡'},expires_at:null,usage_count:usedDemoCodes.has(code)?1:0,max_usage:1},reward_preview:{balance:1000},can_redeem:!usedDemoCodes.has(code)&&code!=='BLOCKED2026',reason:usedDemoCodes.has(code)?'此礼品卡已兑换':code==='BLOCKED2026'?'当前账户不满足使用条件':null})
+  return normalizeGiftPreview({code_info:{template:{name:mystery?'随机礼品卡示例':'账户余额礼品卡',description:'本地演示，不使用真实礼品卡。',card_type:mystery?3:1,type_name:mystery?'盲盒礼品卡':'通用礼品卡'},expires_at:null,usage_count:usedDemoCodes.has(code)?1:0,max_usage:1},reward_preview:{balance:1000},can_redeem:!usedDemoCodes.has(code)&&code!=='BLOCKED2026',reason:usedDemoCodes.has(code)?'此礼品卡已兑换':code==='BLOCKED2026'?'当前账户不满足使用条件':null})
  }
  const response=await apiClient.post<ApiEnvelope<unknown>>('/api/v1/user/gift-card/check',{code})
  return normalizeGiftPreview(unwrap(response.data))
 }
-export async function redeemGiftCard(code:string):Promise<{message?:string;template_name?:string;rewards:GiftRewards}>{
+export async function redeemGiftCard(code:string):Promise<{message?:string;template_name?:string;rewards:GiftRewards;inviteRewards:GiftRewards}>{
  if(appConfig.enableMock){
   if(usedDemoCodes.has(code)||!['DEMO2026','MYSTERY2026'].includes(code))throw new Error('此礼品卡不可兑换')
   usedDemoCodes.add(code)
   const rewards={balance:code==='MYSTERY2026'?2000:1000}
   mockUser.balance+=rewards.balance
   demoHistory.unshift({id:demoHistory.length+1,code:'DEMO****',template_name:code==='MYSTERY2026'?'随机礼品卡示例':'账户余额礼品卡',template_type_name:code==='MYSTERY2026'?'盲盒礼品卡':'通用礼品卡',rewards_given:rewards,created_at:Math.floor(Date.now()/1000)})
-  return {message:'兑换成功',template_name:code==='MYSTERY2026'?'随机礼品卡示例':'账户余额礼品卡',rewards}
+  return {message:'兑换成功',template_name:code==='MYSTERY2026'?'随机礼品卡示例':'账户余额礼品卡',rewards,inviteRewards:{}}
  }
  try{
   const response=await apiClient.post<ApiEnvelope<{message?:string;template_name?:string;rewards:GiftRewards}>>('/api/v1/user/gift-card/redeem',{code})
-  return unwrap(response.data)
+  return normalizeGiftRedeem(unwrap(response.data))
  }catch(error){
   if(axios.isAxiosError(error)&&(!error.response||(error.response.status>=500)))throw new GiftRedeemUncertainError('兑换结果尚未确认，请先查看兑换记录，再重新查询礼品卡状态。')
   throw error

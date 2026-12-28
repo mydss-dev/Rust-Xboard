@@ -1,5 +1,6 @@
 import { Suspense,type CSSProperties } from 'react'
 import { Outlet,useLocation } from 'react-router-dom'
+import { LoginNotice } from '@/components/login-notice'
 import { AppSidebar } from '@/components/app-sidebar'
 import { MobileTabBar } from '@/components/mobile-tab-bar'
 import { RouteChunkErrorBoundary } from '@/components/route-chunk-error-boundary'
@@ -14,4 +15,4 @@ function Shell(){
   <SidebarInset className='ios-main'><SiteHeader/><main id='main-content' className='ios-content @container/main'><RouteChunkErrorBoundary resetKey={location.pathname+location.search}><Suspense fallback={<div className='ios-page-loading' role='status'>页面加载中…</div>}><Outlet/></Suspense></RouteChunkErrorBoundary></main></SidebarInset><MobileTabBar/>
  </SidebarProvider>
 }
-export function AppShell(){return <AppNavigationProvider><Shell/></AppNavigationProvider>}
+export function AppShell(){return <AppNavigationProvider><Shell/><LoginNotice/></AppNavigationProvider>}

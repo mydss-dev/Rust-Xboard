@@ -78,7 +78,7 @@ export async function checkoutOrder(payload: CheckoutOrderPayload) {
 export async function createRecharge(amount_cents: number) {
   if (appConfig.enableMock) throw new Error('演示环境不发起充值')
   if (!Number.isSafeInteger(amount_cents) || amount_cents < 100 || amount_cents > 1_000_000)
-    throw new Error('单次充值金额为 1 至 10,000 元')
+    throw new Error('单次充值金额为 1 至 10,000')
   const response = await apiClient.post<ApiEnvelope<string>>('/api/v1/user/order/topup', { amount_cents })
   const trade = response.data.data
   if (typeof trade !== 'string' || !trade) throw new Error('请先在订单中心核对充值订单')

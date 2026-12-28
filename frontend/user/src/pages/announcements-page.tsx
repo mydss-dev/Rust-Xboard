@@ -23,7 +23,7 @@ export function AnnouncementsPage() {
   const [search,setSearch]=usePageState('search','')
   const headingRef=useRef<HTMLHeadingElement>(null)
   const listScroll=useRef(0)
-  const notices=useMemo(()=>[...(query.data??[])].sort((a,b)=>(b.created_at??0)-(a.created_at??0)).map(item=>({...item,excerpt:excerpt(item.content)})),[query.data])
+  const notices=useMemo(()=>(query.data??[]).map(item=>({...item,excerpt:excerpt(item.content)})),[query.data])
   const filtered=notices.filter(item=>(item.title+' '+item.excerpt).toLowerCase().includes(search.trim().toLowerCase()))
   const selected=selectedId ? notices.find(item=>String(item.id)===selectedId) : filtered[0]
   useEffect(()=>{

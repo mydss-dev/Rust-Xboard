@@ -6,7 +6,7 @@ import type { ApiEnvelope, KnowledgeArticle, Notice } from '@/lib/api/types';
 type RawKnowledgeRecord = Record<string, unknown>
 type RawKnowledgeData = RawKnowledgeRecord | RawKnowledgeRecord[] | Record<string, RawKnowledgeRecord[]>
 type RawKnowledgeEnvelope = ApiEnvelope<RawKnowledgeData>
-type RawNoticeEnvelope = ApiEnvelope<Notice[]> & { total?: number }
+import { collectNotices, parsePopupNotice } from '@/lib/api/notice-contract'
 
 function toNumber(value: unknown) {
   if (typeof value === 'number' && Number.isFinite(value)) return value
@@ -76,6 +76,10 @@ export async function getKnowledgeArticleDetail(id: number) {
 
 export async function getNotices() {
   if (appConfig.enableMock) return mockNotices;
-  const response = await apiClient.get<RawNoticeEnvelope>('/api/v1/user/notice/fetch');
-  return Array.isArray(response.data.data) ? response.data.data : [];
+  return collectNotices(async (page) => (await apiClient.get('/api/v1/user/notice/fetch', { params: { current: page } })).data);
+}
+
+export async function getPopupNotice() {
+  if (appConfig.enableMock) return mockNotices[0] ?? null;
+  return parsePopupNotice((await apiClient.get<ApiEnvelope<Notice | null>>('/api/v1/user/notice/popup')).data);
 }

@@ -1,3 +1,4 @@
+import { useCurrency } from '@/lib/use-currency'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { AccountSecurityPanel } from '@/pages/account-security-page'
 import { useSearchParams } from 'react-router-dom'
@@ -11,8 +12,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog,DialogContent,DialogDescription,DialogHeader,DialogTitle } from '@/components/ui/dialog'
 import { IosGroup,IosRow } from '@/components/ios-grouped-list'
 import { useAuth } from '@/features/auth/auth-context'
-import { formatCurrency } from '@/lib/format'
 export function SettingsPage(){
+  const { formatCurrency } = useCurrency()
  const {user,logout,accountError,refreshAccount}=useAuth()
  const mobile=useIsMobile()
  const {theme,setTheme}=useTheme()

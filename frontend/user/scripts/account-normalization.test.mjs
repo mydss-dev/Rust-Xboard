@@ -40,3 +40,5 @@ test('only the current session may use the local browser when device metadata is
   assert.equal(sessions[1].createdAt, 50)
   assert.equal(normalizeSessions([{ id: 1 }], 'Chrome')[0].name, '设备信息未记录')
 })
+
+test('invite PV preserves zero and positive clicks without filling missing data',()=>assert.deepEqual(invite({codes:[{code:'a',pv:7,status:false,created_at:3},{code:'b',pv:0,status:false,created_at:2},{code:'c',status:false,created_at:1}]}).codes.map(code=>code.pv),[7,0,null]));

@@ -1,9 +1,12 @@
-export function formatCurrency(cents?: number | null) {
-  if (cents == null) return '--';
-  return new Intl.NumberFormat('zh-CN', {
-    style: 'currency',
-    currency: 'CNY',
-  }).format(cents / 100);
+export type CurrencyConfig = { currency?: string | null; currency_symbol?: string | null }
+
+export function formatCurrency(cents?: number | null, config?: CurrencyConfig | null) {
+  if (cents == null || !Number.isSafeInteger(cents)) return '--'
+  const absolute = Math.abs(cents)
+  const major = Math.floor(absolute / 100).toLocaleString('zh-CN')
+  const minor = String(absolute % 100).padStart(2, '0')
+  const amount = (cents < 0 ? '-' : '') + (config?.currency_symbol || (config?.currency ? config.currency + ' ' : '')) + major + '.' + minor
+  return config?.currency_symbol || config?.currency ? amount : amount + '（币种未确认）'
 }
 
 export function formatBytes(bytes?: number | null) {

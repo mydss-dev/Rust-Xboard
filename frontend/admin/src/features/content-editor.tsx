@@ -79,9 +79,6 @@ export function ContentEditor({
     fields = [
       ...basicFields(kind),
       { key: 'show', label: '发布到用户端', kind: 'boolean' as const },
-      ...(kind === 'notice' && Object.hasOwn(source, 'popup')
-        ? [{ key: 'popup', label: '公告弹窗', kind: 'boolean' as const }]
-        : []),
       { key: bodyKey, label: '正文', kind: 'textarea' as const, required: true },
     ],
     [draft, setDraft] = useState(() => fieldsToDraft(record, fields)),
@@ -191,15 +188,6 @@ export function ContentEditor({
               ),
             )}
           </div>
-          {kind === 'notice' && Object.hasOwn(source, 'popup') && (
-            <div className="mt-5">
-              <Field
-                spec={{ key: 'popup', label: '公告弹窗', kind: 'boolean', disabled: busy }}
-                value={draft.popup}
-                onChange={(v) => change('popup', v)}
-              />
-            </div>
-          )}
         </TabsContent>
         <TabsContent value="body">
           <ContentBody

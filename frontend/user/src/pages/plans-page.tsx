@@ -1,8 +1,9 @@
+import { useCurrency } from '@/lib/use-currency'
 import { orderName } from '@/lib/api/services/orders'
 import { PlanFeatures } from '@/components/plan-features'
 import { CreditCard, Gauge, LayoutGrid, MonitorSmartphone } from 'lucide-react'
 import { PlanCheckoutDialog } from '@/components/plan-checkout-dialog'
-import { canResetTraffic, subscriptionLifecycle } from '@/lib/subscription-lifecycle'
+import { canResetTraffic, findResetPlan, subscriptionLifecycle } from '@/lib/subscription-lifecycle'
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -15,8 +16,8 @@ import { useAuth } from '@/features/auth/auth-context'
 import type { Plan } from '@/lib/api/types'
 import { createOrder, getOrders } from '@/lib/api/services/orders'
 import { getPlans } from '@/lib/api/services/user'
-import { formatBytes, formatCurrency } from '@/lib/format'
-import { planOrderPayload } from '@/lib/plan-order'
+import { formatBytes } from '@/lib/format'
+import { planOrderPayload, hasPlanPrice, splitPlanOffers } from '@/lib/plan-order'
 
 type RecurringPeriodKey = 'month_price' | 'quarter_price' | 'half_year_price' | 'year_price' | 'two_year_price' | 'three_year_price'
 type PeriodKey = RecurringPeriodKey | 'onetime_price' | 'reset_price'
@@ -48,14 +49,6 @@ function getPlanPrice(plan: Plan, period: PeriodKey) {
   return plan[period]
 }
 
-function hasPrice(value?: number | null) {
-  return value != null
-}
-
-function getRecurringPeriods(plan: Plan) {
-  return recurringPeriodOptions.filter((option) => hasPrice(plan[option.key]))
-}
-
 function getErrorMessage(error: unknown, fallback: string) {
   if (error instanceof Error && error.message.trim()) return error.message
   if (typeof error === 'object' && error !== null) {
@@ -73,6 +66,7 @@ function getYearSaving(plan: Plan) {
 }
 
 export function PlansPage() {
+  const { formatCurrency } = useCurrency()
   const { user, subscribe } = useAuth()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -89,12 +83,11 @@ export function PlansPage() {
   const latestProcessingOrder = processingOrders[0]
   const currentPlanName = subscribe?.plan ?? user?.plan ?? '未选择套餐'
   const life = subscriptionLifecycle(subscribe, user)
-  const resetPlan = plans.find(plan => canResetTraffic(plan, subscribe, user))
+  const resetPlan = findResetPlan(plans, subscribe, user)
   const blockedOrder = latestPendingOrder ?? latestProcessingOrder
-  const recurringPlans = useMemo(() => plans.filter((plan) => getRecurringPeriods(plan).length > 0), [plans])
-  const oneTimePlans = useMemo(() => plans.filter((plan) => getRecurringPeriods(plan).length === 0 && hasPrice(plan.onetime_price)), [plans])
+  const { recurring: recurringPlans, oneTime: oneTimePlans } = useMemo(() => splitPlanOffers(plans), [plans])
   const availableRecurringOptions = useMemo(
-    () => recurringPeriodOptions.filter((option) => recurringPlans.some((plan) => hasPrice(plan[option.key]))),
+    () => recurringPeriodOptions.filter((option) => recurringPlans.some((plan) => hasPlanPrice(plan[option.key]))),
     [recurringPlans],
   )
   const activeRecurringPeriod = availableRecurringOptions.some((option) => option.key === selectedRecurringPeriod)
@@ -125,7 +118,7 @@ export function PlansPage() {
       return
     }
     const displayPrice = getPlanPrice(plan, period)
-    if (displayPrice == null) {
+    if (!hasPlanPrice(displayPrice)) {
       toast.error(unsupportedMessage)
       return
     }
@@ -141,11 +134,11 @@ export function PlansPage() {
     const saving = mode==='recurring' && period.key==='year_price' ? getYearSaving(plan) : null
     return <Card key={plan.id} className={'plan-card '+(isCurrent?'plan-current':'')}><CardContent>
       <div className='flex flex-wrap items-start justify-between gap-2'><h3 className='min-w-0 break-words text-lg font-semibold'>{plan.name}</h3>{isCurrent&&<Badge variant='secondary'>当前套餐</Badge>}</div>
-      <div className='plan-price'><strong>{price==null?'—':formatCurrency(price)}</strong><span>{period.label}</span></div>
+      <div className='plan-price'><strong>{!hasPlanPrice(price)?'—':formatCurrency(price)}</strong><span>{period.label}</span></div>
       <div className='plan-specs'><span><LayoutGrid aria-hidden='true'/>流量 {formatPlanTraffic(plan.transfer_enable)}</span>{plan.device_limit !== undefined && <span><MonitorSmartphone aria-hidden='true'/>{plan.device_limit == null || plan.device_limit === 0 ? '设备不限' : `设备 ${plan.device_limit} 台`}</span>}{plan.speed_limit !== undefined && <span><Gauge aria-hidden='true'/>{plan.speed_limit == null || plan.speed_limit === 0 ? '不限速' : `限速 ${plan.speed_limit} Mbps`}</span>}</div>
       {saving&&<p className='mt-2 text-xs text-primary'>年付比连续月付节省 {formatCurrency(saving)}</p>}
       {plan.content&&<PlanFeatures content={plan.content}/>}
-      <Button className='plan-purchase mt-4 w-full' variant={blockedOrder?'secondary':'default'} disabled={!!blockedOrder||!ordersQuery.isSuccess||createOrderMutation.isPending||price==null} onClick={()=>handlePurchase(plan,period.key)}>{price==null?'暂无该周期':latestPendingOrder?'请先处理待支付订单':latestProcessingOrder?'等待订单开通':createOrderMutation.isPending?'创建中…':'选择此套餐'}</Button>
+      <Button className='plan-purchase mt-4 w-full' variant={blockedOrder?'secondary':'default'} disabled={!!blockedOrder||!ordersQuery.isSuccess||createOrderMutation.isPending||!hasPlanPrice(price)} onClick={()=>handlePurchase(plan,period.key)}>{!hasPlanPrice(price)?'暂无该周期':latestPendingOrder?'请先处理待支付订单':latestProcessingOrder?'等待订单开通':createOrderMutation.isPending?'创建中…':'选择此套餐'}</Button>
     </CardContent></Card>
   }
   return <div className='ios-page plans-page'>

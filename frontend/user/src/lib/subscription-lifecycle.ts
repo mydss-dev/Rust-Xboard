@@ -8,6 +8,11 @@ export function canResetTraffic(plan: Plan, subscribe: SubscribeInfo | null, use
     (subscribe.expired_at === null || (subscribe.expired_at != null && subscribe.expired_at * 1000 > now))
 }
 
+export function findResetPlan(plans: Plan[], subscribe: SubscribeInfo | null, user: UserInfo | null, now = Date.now()) {
+  const current = subscribe?.currentPlan ?? plans.find(plan => plan.id === subscribe?.plan_id)
+  return current && canResetTraffic(current, subscribe, user, now) ? current : undefined
+}
+
 export function subscriptionLifecycle(subscribe?:SubscribeInfo|null,user?:UserInfo|null,now=Date.now()){
  const plan=subscribe?.plan??user?.plan,hasPlan=!!plan
  const expiry=subscribe?.expired_at!==undefined?subscribe.expired_at:user?.expired_at

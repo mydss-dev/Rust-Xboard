@@ -1,3 +1,4 @@
+import { useCurrency } from '@/lib/use-currency'
 import { usePageState } from '@/features/navigation/navigation-context'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -23,7 +24,7 @@ import {
   orderName,
   getPaymentMethods,
 } from '@/lib/api/services/orders'
-import { formatCurrency, formatDateTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import { getOrderAmounts, getStoredPayable, quotePayment } from '@/lib/order-amounts'
 import type { Order, OrderDetail, PaymentMethod } from '@/lib/api/types'
 
@@ -125,6 +126,7 @@ function PaymentMethodIcon({ method }: { method: PaymentMethod }) {
 type OrderFilter = 'all' | 'pending' | 'completed' | 'cancelled'
 
 export function OrdersPage() {
+  const { formatCurrency } = useCurrency()
   const queryClient = useQueryClient()
   const [searchParams, setSearchParams] = useSearchParams()
   const highlightedTradeNo = searchParams.get('trade_no')

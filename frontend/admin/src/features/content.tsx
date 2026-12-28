@@ -18,6 +18,8 @@ import {
   sortContent,
   toggleContent,
   shown,
+  readLoginPopupNotice,
+  saveLoginPopupNotice,
   type ContentKind,
 } from '@/domain/content'
 import { upsertRecord } from '@/domain/records'
@@ -54,7 +56,9 @@ import {
 export function ContentPage({ kind }: { kind: ContentKind }) {
   const { api } = useSession(),
     cache = useQueryClient(),
-    operation = useOperation(() => cache.cancelQueries({ queryKey: ['content', kind], exact: true })),
+    operation = useOperation(() =>
+      cache.cancelQueries({ queryKey: ['content', kind], exact: true }),
+    ),
     [search, setSearch] = useState(''),
     [state, setState] = useState('all'),
     [category, setCategory] = useState('all'),
@@ -62,9 +66,7 @@ export function ContentPage({ kind }: { kind: ContentKind }) {
     [size, setSize] = useState(20),
     key = ['content', kind]
   const editor = useEditorRead((id, signal) =>
-    id == null
-      ? Promise.resolve(contentDefaults(kind, popupSupported))
-      : contentDetail(api, kind, id, signal),
+    id == null ? Promise.resolve(contentDefaults(kind)) : contentDetail(api, kind, id, signal),
   )
   useUnsaved(false, operation.busy)
   const q = useQuery({ queryKey: key, queryFn: () => contentList(api, kind) }),
@@ -78,10 +80,49 @@ export function ContentPage({ kind }: { kind: ContentKind }) {
     ),
     current = Math.min(page, Math.max(1, Math.ceil(rows.length / size))),
     blocked = operation.busy || operation.reviewRequired,
-    popupSupported = all.some((r) => Object.hasOwn(r, 'popup')),
     filtered = !!search || state !== 'all' || category !== 'all',
     title = navigationLabel(kind === 'notice' ? '/notices' : '/knowledge'),
     noun = kind === 'notice' ? '公告' : '文档'
+  const popupKey = ['login-popup-notice']
+  const popup = useQuery({
+    queryKey: popupKey,
+    queryFn: ({ signal }) => readLoginPopupNotice(api, signal),
+    enabled: kind === 'notice',
+  })
+  const popupOptions: [string, string, boolean?][] = [
+    ['-1', '最新公告'],
+    ['0', '关闭'],
+    ...all.map(
+      (row) =>
+        [
+          String(row.id),
+          String(row.title) +
+            (shown(row.show)
+              ? ''
+              : row.id === popup.data
+                ? '（未发布，使用最新公告）'
+                : '（未发布）'),
+          !shown(row.show),
+        ] as [string, string, boolean],
+    ),
+  ]
+  if (popup.data != null && !popupOptions.some(([id]) => id === String(popup.data))) {
+    popupOptions.push([String(popup.data), '公告已移除（使用最新公告）', true])
+  }
+  async function selectPopup(value: string) {
+    if (popup.data == null) return
+    const original = popup.data
+    await operation.run(
+      async () => {
+        await cache.cancelQueries({ queryKey: popupKey, exact: true })
+        return saveLoginPopupNotice(api, original, Number(value))
+      },
+      (saved) => {
+        cache.setQueryData(popupKey, saved)
+        toast.success('登录公告已保存')
+      },
+    )
+  }
   const [sorting, setSorting] = useState(false)
   const [selectionAnchor, setSelectionAnchor] = useState<HTMLDivElement | null>(null)
   const selection = useRecordSelection(
@@ -93,6 +134,10 @@ export function ContentPage({ kind }: { kind: ContentKind }) {
   async function refresh() {
     const r = await q.refetch()
     if (r.error) throw r.error
+    if (kind === 'notice') {
+      const result = await popup.refetch()
+      if (result.error) throw result.error
+    }
     operation.reset()
     selection.clear()
   }
@@ -131,10 +176,26 @@ export function ContentPage({ kind }: { kind: ContentKind }) {
         actions={
           <>
             <Refresh
-              errors={[q.error]}
-              busy={q.isFetching || operation.busy}
+              errors={[q.error, popup.error]}
+              busy={q.isFetching || popup.isFetching || operation.busy}
               onClick={() => refresh().catch((e) => toast.error(e.message))}
             />
+            {kind === 'notice' && (
+              <div className="flex min-w-0 items-center gap-2 text-sm [&_select]:max-w-44">
+                <span className="shrink-0">登录公告弹窗</span>
+                <NativeSelect
+                  label="登录公告弹窗"
+                  value={popup.data == null ? '' : String(popup.data)}
+                  options={
+                    popup.data == null
+                      ? [['', popup.isError ? '加载失败' : '加载中', true]]
+                      : popupOptions
+                  }
+                  disabled={blocked || popup.isError || popup.isPending || q.isError || q.isPending}
+                  onChange={(v) => void selectPopup(v)}
+                />
+              </div>
+            )}
             <Button
               type="button"
               variant="outline"

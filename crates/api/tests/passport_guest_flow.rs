@@ -1857,3 +1857,97 @@ async fn login_mail_link_fails_when_smtp_send_fails() {
         "a failed send must not record a sent email"
     );
 }
+
+#[tokio::test]
+async fn mail_link_and_quick_token_exchange_cannot_bypass_admin_two_factor() {
+    let (app, _, harness, settings) = setup_test_app();
+    settings.set("app_url", json!("https://panel.example.com")).await.unwrap();
+    harness.users.lock().await.push(User {
+        id: 8,
+        email: "admin-magic@example.com".into(),
+        is_admin: true,
+        ..User::default()
+    });
+    let request = json!({"email":"admin-magic@example.com","redirect":"/dashboard"});
+    let (status, _) = post_json(&app, "/api/v1/passport/auth/loginWithMailLink", "203.0.113.9", request.clone()).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(harness.sent_emails.lock().await.is_empty());
+    settings.set("login_with_mail_link_enable", json!(true)).await.unwrap();
+    settings.set("admin_two_factor_enabled", json!(true)).await.unwrap();
+    let secret = generate_secret();
+    let ciphertext = encrypt_secret(&secret, &TWO_FACTOR_TEST_KEY).unwrap();
+    let codes = generate_recovery_codes();
+    let hashes = codes.iter().map(|c| hash_recovery_code(c)).collect();
+    harness.two_factor_store.seed_enabled(8, &ciphertext, hashes).await;
+
+    // The fake SMTP transport receives the real rendered link.
+    let (status, body) = post_json(&app, "/api/v1/passport/auth/loginWithMailLink", "203.0.113.9", request).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"], true);
+    let verify = {
+        let sent = harness.sent_emails.lock().await;
+        assert_eq!(sent.len(), 1);
+        sent[0].2.split("verify=").nth(1).unwrap().split('&').next().unwrap().to_string()
+    };
+    let request_token = || Request::builder().uri(format!("/api/v1/passport/auth/token2Login?verify={verify}")).body(Body::empty()).unwrap();
+    let response = app.clone().oneshot(request_token()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+    assert_eq!(body["data"]["requires_two_factor"], true);
+    assert_eq!(body["data"]["auth_data"], "");
+    assert_eq!(body["data"]["token"], "");
+    assert!(harness.sessions.lock().await.is_empty());
+    assert_eq!(app.clone().oneshot(request_token()).await.unwrap().status(), StatusCode::BAD_REQUEST);
+    let challenge = body["data"]["two_factor_token"].as_str().unwrap();
+    let (status, _) = post_json(&app, "/api/v1/passport/auth/loginTwoFactor", "203.0.113.9", json!({"two_factor_token":challenge,"code":"INVALID"})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(harness.sessions.lock().await.is_empty());
+    let (status, body) = post_json(&app, "/api/v1/passport/auth/loginTwoFactor", "203.0.113.9", json!({"two_factor_token":challenge,"code":codes[0]})).await;
+    assert_eq!(status, StatusCode::OK);
+    let bearer = body["data"]["auth_data"].as_str().unwrap();
+    assert!(bearer.starts_with("Bearer "));
+    assert_eq!(harness.sessions.lock().await.len(), 1);
+    let (status, _) = post_json(&app, "/api/v1/passport/auth/loginTwoFactor", "203.0.113.9", json!({"two_factor_token":challenge,"code":codes[1]})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(harness.sessions.lock().await.len(), 1);
+
+    // The authenticated quick-login route uses the same one-time token
+    // exchange and must not silently downgrade the second factor either.
+    let (status, quick) = post_json(&app, "/api/v1/passport/auth/getQuickLoginUrl", "203.0.113.9", json!({"auth_data":bearer})).await;
+    assert_eq!(status, StatusCode::OK);
+    let verify = quick["data"].as_str().unwrap().split("verify=").nth(1).unwrap().split('&').next().unwrap();
+    let response = app.clone().oneshot(Request::builder().uri(format!("/api/v1/passport/auth/token2Login?verify={verify}")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+    assert_eq!(body["data"]["requires_two_factor"], true);
+    assert_eq!(body["data"]["auth_data"], "");
+    assert_eq!(harness.sessions.lock().await.len(), 1);
+}
+
+#[tokio::test]
+async fn ordinary_mail_link_exchange_and_invite_pv_preserve_upstream_contract() {
+    let (app, _, harness, settings) = setup_test_app();
+    settings.set("app_url", json!("https://panel.example.com")).await.unwrap();
+    settings.set("login_with_mail_link_enable", json!(true)).await.unwrap();
+    harness.users.lock().await.push(User { id: 9, email: "normal-magic@example.com".into(), ..User::default() });
+    let (status, _) = post_json(&app, "/api/v1/passport/auth/loginWithMailLink", "203.0.113.10", json!({"email":"normal-magic@example.com"})).await;
+    assert_eq!(status, StatusCode::OK);
+    let verify = {
+        let sent = harness.sent_emails.lock().await;
+        sent[0].2.split("verify=").nth(1).unwrap().split('&').next().unwrap().to_string()
+    };
+    let response = app.clone().oneshot(Request::builder().uri(format!("/api/v1/passport/auth/token2Login?verify={verify}")).body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(&to_bytes(response.into_body(), 1024 * 1024).await.unwrap()).unwrap();
+    assert!(body["data"]["auth_data"].as_str().unwrap().starts_with("Bearer "));
+    assert!(body["data"].get("requires_two_factor").is_none());
+    let expired = app.clone().oneshot(Request::builder().uri("/api/v1/passport/auth/token2Login?verify=expired").body(Body::empty()).unwrap()).await.unwrap();
+    assert_eq!(expired.status(), StatusCode::BAD_REQUEST);
+    harness.invites.lock().await.push(InviteCode {
+        id: 9, user_id: 9, code: "INV-TEST".into(), status: false, pv: 3, created_at: Utc::now(), updated_at: Utc::now()
+    });
+    let (status, body) = post_json(&app, "/api/v1/passport/comm/pv", "203.0.113.10", json!({"invite_code":"INV-TEST"})).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["data"], true);
+    assert_eq!(harness.invites.lock().await[0].pv, 4);
+}

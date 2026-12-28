@@ -5,7 +5,7 @@ import { copyText } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/format'
 import { toast } from 'sonner'
 
-type InviteCode = { code: string; created_at: number }
+type InviteCode = { code: string; created_at: number; pv: number | null }
 
 export function InviteCodeCarousel({ codes, initialCode, onCopyLink }: {
   codes: InviteCode[]
@@ -61,7 +61,7 @@ export function InviteCodeCarousel({ codes, initialCode, onCopyLink }: {
       }}>
       {codes.map((item, position) => <article key={item.code} className='invite-code-slide' role='group' aria-roledescription='幻灯片' aria-label={`邀请码 ${position + 1}，共 ${codes.length} 个`} aria-hidden={position !== index}>
         <p className='invite-code-value'>{item.code}</p>
-        <p className='invite-code-created'>{item.created_at > 0 ? '创建于 ' + formatDateTime(item.created_at) : '创建时间暂未提供'}</p>
+        <p className='invite-code-created'>{item.created_at > 0 ? '创建于 ' + formatDateTime(item.created_at) : '创建时间暂未提供'}<span className='ml-3'>点击量 {item.pv ?? '—'}</span></p>
         <div className='invite-code-actions'>
           <Button variant='outline' tabIndex={position === index ? 0 : -1} aria-label={'复制邀请码 ' + item.code} onClick={() => void copyCode(item.code)}><Copy className='size-4'/>复制邀请码</Button>
           <Button variant='secondary' tabIndex={position === index ? 0 : -1} aria-label={'复制邀请码 ' + item.code + ' 的链接'} onClick={() => void onCopyLink(item.code)}><LinkIcon className='size-4'/>复制链接</Button>

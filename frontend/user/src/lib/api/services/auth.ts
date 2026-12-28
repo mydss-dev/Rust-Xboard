@@ -45,12 +45,12 @@ export class TwoFactorRequired extends Error {
   readonly challenge: string;
   constructor(challenge: string) { super('需要双重验证'); this.challenge = challenge; }
 }
-export type PublicAuthConfig = GuestCaptchaConfig & { is_email_verify: number; is_invite_force: number; is_admin_captcha?: number; tos_url?: string | null }
+export type PublicAuthConfig = GuestCaptchaConfig & { is_email_verify: number; is_invite_force: number; is_login_with_mail_link: number; is_admin_captcha?: number; tos_url?: string | null }
 export async function getPublicAuthConfig(): Promise<PublicAuthConfig> {
-  if (appConfig.enableMock) return { is_email_verify: 1, is_invite_force: 0, is_captcha: 0 };
+  if (appConfig.enableMock) return { is_email_verify: 1, is_invite_force: 0, is_login_with_mail_link: 0, is_captcha: 0 };
   const response = await apiClient.get<ApiEnvelope<PublicAuthConfig>>('/api/v1/guest/comm/config');
   const config = response.data.data;
-  if (!config || ![0,1].includes(config.is_email_verify) || ![0,1].includes(config.is_invite_force) || ![0,1].includes(config.is_captcha ?? -1)) throw new Error('认证配置无效');
+  if (!config || ![0,1].includes(config.is_email_verify) || ![0,1].includes(config.is_invite_force) || ![0,1].includes(config.is_captcha ?? -1) || ![0,1].includes(config.is_login_with_mail_link)) throw new Error('认证配置无效');
   return config;
 }
 function acceptAuth(payload: AuthPayload) {
@@ -136,4 +136,25 @@ export async function resetForgotPassword(values: ForgotPasswordInput) {
 
 export async function logout() {
   tokenStorage.clear();
+}
+
+export async function sendLoginMailLink(email: string, captcha: CaptchaRequestFields = {}) {
+  const response = await apiClient.post<ApiEnvelope<boolean>>('/api/v1/passport/auth/loginWithMailLink', {
+    email: email.trim(), redirect: '/dashboard', ...captcha,
+  });
+  if (response.data.data !== true) throw new Error(response.data.message || '登录链接未发送');
+}
+export async function exchangeLoginToken(verify: string) {
+  const response = await apiClient.get<ApiEnvelope<AuthPayload & { requires_two_factor?: boolean; two_factor_token?: string }>>('/api/v1/passport/auth/token2Login', { params: { verify } });
+  const payload = response.data.data;
+  if (payload?.requires_two_factor) {
+    if (!payload.two_factor_token) throw new Error('双重验证凭证无效');
+    throw new TwoFactorRequired(payload.two_factor_token);
+  }
+  return acceptAuth(payload);
+}
+export async function recordInviteVisit(inviteCode: string) {
+  if (appConfig.enableMock) return;
+  const response = await apiClient.post<ApiEnvelope<boolean>>('/api/v1/passport/comm/pv', { invite_code: inviteCode });
+  if (response.data.data !== true) throw new Error('邀请码访问记录失败');
 }

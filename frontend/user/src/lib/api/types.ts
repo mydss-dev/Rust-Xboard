@@ -37,6 +37,7 @@ export type SubscribeInfo = {
   d?: number;
   expired_at?: number | null;
   plan?: string | null;
+  currentPlan?: Plan | null;
 };
 
 export type Plan = {
@@ -166,7 +167,7 @@ export type InviteCommissionRecord = {
 };
 
 export type InviteStat = {
-  codes: Array<{ code: string; status: number; created_at: number }>;
+  codes: Array<{ code: string; pv: number | null; status: number; created_at: number }>;
   stat: {
     commission_balance: number;
     commission_total?: number;

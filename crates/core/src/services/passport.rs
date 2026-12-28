@@ -57,6 +57,19 @@ pub struct AuthDataResponse {
     pub is_admin: bool,
 }
 
+/// One-time-token login response. Ordinary sessions retain the original
+/// AuthDataResponse wire shape; a protected administrator gets a challenge.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct Token2LoginResponse {
+    pub token: String,
+    pub auth_data: String,
+    pub is_admin: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requires_two_factor: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub two_factor_token: Option<String>,
+}
+
 /// Request body for `POST /passport/comm/sendEmailVerify`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 pub struct SendEmailVerifyRequest {
@@ -169,6 +182,7 @@ pub struct Token2LoginQuery {
 pub enum Token2LoginOutcome {
     Redirect(String),
     Authenticated(AuthDataResponse),
+    RequiresTwoFactor { challenge_token: String },
 }
 
 // =============================================================================
@@ -1545,7 +1559,11 @@ impl PassportService {
             ));
         }
 
-        let _ = self.store.cache_del(&challenge_key).await;
+        // Even two distinct valid recovery codes racing on the same
+        // challenge must not create two sessions.
+        if self.store.cache_take(&challenge_key).await?.is_none() {
+            return Err(AppError::business(400, 400004, "双因素认证已过期，请重新登录"));
+        }
         let _ = self.store.cache_del(&attempts_key).await;
         self.store.record_login(user.id, None, client_ip).await?;
         let auth_data = self.issue_auth_data(&user, client_ip, user_agent).await?;
@@ -1840,6 +1858,20 @@ impl PassportService {
                     return Err(AppError::business(400, 400001, "User not found"));
                 }
 
+                // A temporary login token proves only the first factor. Never
+                // turn it into a privileged session for an admin with 2FA.
+                if user.is_admin
+                    && let Some(two_factor) = self.two_factor.as_ref()
+                    && two_factor.login_requires_code(user.id).await?
+                {
+                    let challenge_token = random_hex_32();
+                    self.store.cache_set(
+                        &cache_keys::two_factor_challenge(&challenge_token),
+                        &user.id.to_string(),
+                        TWO_FACTOR_CHALLENGE_TTL_SECONDS,
+                    ).await?;
+                    return Ok(Token2LoginOutcome::RequiresTwoFactor { challenge_token });
+                }
                 let auth_data = self.issue_auth_data(&user, client_ip, user_agent).await?;
                 return Ok(Token2LoginOutcome::Authenticated(auth_data));
             }

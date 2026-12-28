@@ -5,7 +5,7 @@ import { matchesRequestText, requestValue } from '@/domain/request-text'
 export type ContentKind = 'notice' | 'knowledge'
 export const contentKeys = (kind: ContentKind) =>
   kind === 'notice'
-    ? ['title', 'content', 'img_url', 'tags', 'show', 'popup']
+    ? ['title', 'content', 'img_url', 'tags', 'show']
     : ['title', 'category', 'language', 'body', 'show']
 export const shown = (value: unknown) => value === true || value === 1 || value === '1'
 export function contentSummary(row: RecordData) {
@@ -13,7 +13,7 @@ export function contentSummary(row: RecordData) {
     row,
     Object.hasOwn(row, 'category')
       ? ['id', 'title', 'category', 'show', 'updated_at']
-      : ['id', 'title', 'show', 'popup', 'img_url', 'tags', 'sort', 'created_at', 'updated_at'],
+      : ['id', 'title', 'show', 'img_url', 'tags', 'sort', 'created_at', 'updated_at'],
   )
 }
 export async function contentList(api: XboardApi, kind: ContentKind) {
@@ -39,7 +39,7 @@ export async function contentDetail(
   if (!row) throw Error('内容已不存在，请刷新列表')
   return fromRow(api, kind, row, signal)
 }
-export function contentDefaults(kind: ContentKind, popupSupported = false): RecordData {
+export function contentDefaults(kind: ContentKind): RecordData {
   return kind === 'notice'
     ? {
         title: '',
@@ -47,12 +47,11 @@ export function contentDefaults(kind: ContentKind, popupSupported = false): Reco
         img_url: null,
         tags: [],
         show: false,
-        ...(popupSupported ? { popup: false } : {}),
       }
     : { title: '', category: '', language: 'zh-CN', body: '', show: false }
 }
 export function contentPayload(kind: ContentKind, original: RecordData, changes: RecordData) {
-  const keys = contentKeys(kind).filter((k) => k !== 'popup' || Object.hasOwn(original, 'popup'))
+  const keys = contentKeys(kind)
   const values = pick({ ...original, ...changes }, keys)
   for (const k of kind === 'notice'
     ? ['title', 'content']
@@ -65,7 +64,7 @@ export function contentPayload(kind: ContentKind, original: RecordData, changes:
     (String(values.language).length > 5 || String(values.category).length > 255)
   )
     throw Error('语言标识最多 5 个字符，分类最多 255 个字符')
-  for (const key of ['show', 'popup']) {
+  for (const key of ['show']) {
     if (!Object.hasOwn(values, key)) continue
     if (![true, false, 0, 1, '0', '1'].includes(values[key] as never)) throw Error('显示状态无效')
     values[key] = shown(values[key])
@@ -180,6 +179,33 @@ export async function sortContent(
     read: () => contentList(api, kind),
     verify: (rows) => {
       if (canonical(rows.map((r) => r.id)) !== canonical(ids)) throw new ReadbackError(['内容顺序'])
+    },
+  })
+}
+
+export async function readLoginPopupNotice(api: XboardApi, signal?: AbortSignal): Promise<number> {
+  const response = await api.admin('config/fetch', undefined, { signal })
+  const value =
+    isRecord(response) && isRecord(response.site) ? response.site.login_popup_notice_id : undefined
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < -1)
+    throw Error('登录公告配置格式错误')
+  return value
+}
+
+export async function saveLoginPopupNotice(api: XboardApi, original: number, selected: number) {
+  if (!Number.isSafeInteger(selected) || selected < -1) throw Error('登录公告配置无效')
+  if ((await readLoginPopupNotice(api)) !== original) throw Error('登录公告配置已变化，请刷新')
+  if (selected > 0) {
+    const list = await contentList(api, 'notice')
+    if (!list.some((row) => row.id === selected && shown(row.show)))
+      throw Error('只能选择已发布公告')
+  }
+  return verifiedMutation({
+    write: async () =>
+      (await api.admin('config/save', { login_popup_notice_id: selected })) === true,
+    read: () => readLoginPopupNotice(api),
+    verify: (saved) => {
+      if (saved !== selected) throw new ReadbackError(['登录公告弹窗'])
     },
   })
 }

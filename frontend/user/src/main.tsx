@@ -8,6 +8,9 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { AppRouter } from '@/router';
 import { AuthProvider } from '@/features/auth/auth-context';
 import './index.css';
+import { legacyLoginEntry } from '@/lib/login-entry';
+const legacyEntry = legacyLoginEntry(window.location);
+if (legacyEntry) window.history.replaceState(window.history.state, '', legacyEntry);
 
 const queryClient = new QueryClient({
   defaultOptions: {

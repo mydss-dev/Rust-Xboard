@@ -1,3 +1,4 @@
+import { useCurrency } from '@/lib/use-currency'
 import { useAuth } from '@/features/auth/auth-context'
 import { useMemo, useState } from 'react'
 import { InviteCodeCarousel } from '@/components/invite-code-carousel'
@@ -32,7 +33,7 @@ import {
   transferCommission,
   withdrawCommission,
 } from '@/lib/api/services/invite'
-import { formatCurrency, formatDateTime } from '@/lib/format'
+import { formatDateTime } from '@/lib/format'
 import type { InviteCommissionRecord } from '@/lib/api/types'
 
 type WithdrawalChannel = string
@@ -71,6 +72,7 @@ function getWithdrawalChannelLabel(channel?: WithdrawalChannel) {
 }
 
 export function InvitePage() {
+  const { formatCurrency } = useCurrency()
   const queryClient = useQueryClient()
   const {refreshAccount,user}=useAuth()
   const [recordPage,setRecordPage]=useState(1)

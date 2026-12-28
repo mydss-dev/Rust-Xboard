@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {z} from 'zod'
 const transpile = (name) => ts.transpileModule(fs.readFileSync(new URL('../src/'+name,import.meta.url),'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.CommonJS}}).outputText
-function auth(post,get=async()=>({data:{data:{is_email_verify:0,is_invite_force:0,is_captcha:0}}})) {
+function auth(post,get=async()=>({data:{data:{is_email_verify:0,is_invite_force:0,is_captcha:0,is_login_with_mail_link:0}}})) {
  const writes=[],exports={}
  const imports={'zod':{z},'@/lib/api/client':{apiClient:{post,get}},'@/lib/config':{appConfig:{enableMock:false}},'@/lib/storage':{tokenStorage:{set:v=>writes.push(v)}},'@/lib/api/mock':{}}
  new Function('exports','require',transpile('lib/api/services/auth.ts'))(exports,k=>imports[k])
@@ -67,4 +67,39 @@ test('new and legacy passwords obey the actual Rust byte and character boundarie
  assert.equal(register('12345678'),true)
  assert.equal(register('密码'.repeat(22)),false)
  assert.equal(a.forgotPasswordSchema.safeParse({email,password:'12345678',confirmPassword:'12345678',email_code:'1234'}).success,false)
+})
+
+test('mail link respects public config and posts only email, redirect and captcha', async () => {
+ const calls=[]
+ const {exports:a,writes}=auth(async (...args)=>{calls.push(args);return {data:{data:calls.length===1}}},async()=>({data:{data:{is_email_verify:0,is_invite_force:0,is_captcha:0,is_login_with_mail_link:1}}}))
+ assert.equal((await a.getPublicAuthConfig()).is_login_with_mail_link,1)
+ await a.sendLoginMailLink('u@example.test',{turnstile_token:'proof'})
+ assert.deepEqual(calls[0],['/api/v1/passport/auth/loginWithMailLink',{email:'u@example.test',redirect:'/dashboard',turnstile_token:'proof'}])
+ assert.deepEqual(writes,[])
+ await assert.rejects(a.sendLoginMailLink('u@example.test'),/登录链接未发送/)
+})
+test('one-time token exchange never stores a 2FA challenge or replay failure', async () => {
+ const calls=[]
+ const {exports:a,writes}=auth(async()=>{},async(...args)=>{calls.push(args);if(calls.length===1)return {data:{data:{requires_two_factor:true,two_factor_token:'challenge'}}};if(calls.length===2)return {data:{data:{auth_data:'Bearer session'}}};throw new Error('Token error')})
+ await assert.rejects(a.exchangeLoginToken('protected-token'),e=>e instanceof a.TwoFactorRequired&&e.challenge==='challenge')
+ assert.deepEqual(writes,[])
+ await a.exchangeLoginToken('ordinary-token')
+ assert.deepEqual(calls[1],['/api/v1/passport/auth/token2Login',{params:{verify:'ordinary-token'}}])
+ await assert.rejects(a.exchangeLoginToken('ordinary-token'),/Token error/)
+ assert.deepEqual(writes,['Bearer session'])
+})
+test('invite visit posts actual backend DTO, invalid response is not success',async()=>{
+ const calls=[]
+ const {exports:a}=auth(async(...args)=>{calls.push(args);return {data:{data:calls.length===1}}})
+ await a.recordInviteVisit('INV-1')
+ assert.deepEqual(calls[0],['/api/v1/passport/comm/pv',{invite_code:'INV-1'}])
+ await assert.rejects(a.recordInviteVisit('INV-1'))
+})
+test('plain and legacy hash token entries are accepted only for local destinations',()=>{
+ const lib={};new Function('exports',transpile('lib/login-entry.ts'))(lib)
+ assert.deepEqual(lib.readLoginEntry({search:'?verify=abc&redirect=plans',hash:''}),{verify:'abc',redirect:'/plans'})
+ assert.deepEqual(lib.readLoginEntry({search:'',hash:'#/login?verify=abc&redirect=%2Forders'}),{verify:'abc',redirect:'/orders'})
+ assert.deepEqual(lib.readLoginEntry({search:'?verify=abc&redirect=https%3A%2F%2Fevil.test',hash:''}),{verify:'abc',redirect:'/dashboard'})
+ assert.equal(lib.legacyLoginEntry({search:'',hash:'#/login?verify=abc'}),'/login?verify=abc')
+ assert.equal(lib.legacyLoginEntry({search:'',hash:'#/settings?verify=abc'}),null)
 })

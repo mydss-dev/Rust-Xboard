@@ -9,6 +9,8 @@ import {
   toggleContent,
   removeContent,
   sortContent,
+  readLoginPopupNotice,
+  saveLoginPopupNotice,
 } from '../src/domain/content'
 import { requiresReview } from '../src/domain/mutation'
 const json = (data: unknown) => new Response(JSON.stringify({ data })),
@@ -48,9 +50,8 @@ it('defaults new content hidden and omits unsupported popup fields', () => {
   expect(contentPayload('notice', notice, { title: 'changed', popup: true })).not.toHaveProperty(
     'popup',
   )
-  expect(contentPayload('notice', { ...notice, popup: 0 }, { popup: true })).toHaveProperty(
+  expect(contentPayload('notice', { ...notice, popup: 0 }, { popup: true })).not.toHaveProperty(
     'popup',
-    true,
   )
 })
 it('whitelists writes and preserves exact HTML, templates, null tags and non-ASCII values', () => {
@@ -275,4 +276,40 @@ it('sends a complete ids-object sort and refuses duplicates, subsets and stale o
   const stale = vi.fn().mockResolvedValueOnce(json([...rows].reverse()))
   await expect(sortContent(api(stale), 'knowledge', rows, [10, 9])).rejects.toThrow('已变化')
   expect(stale).toHaveBeenCalledOnce()
+})
+
+it('writes only the global login popup setting and verifies the Rust readback', async () => {
+  const f = vi
+    .fn()
+    .mockResolvedValueOnce(json({ site: { login_popup_notice_id: -1 } }))
+    .mockResolvedValueOnce(json([{ ...notice, show: true }]))
+    .mockResolvedValueOnce(json(true))
+    .mockResolvedValueOnce(json({ site: { login_popup_notice_id: 8 } }))
+  expect(await saveLoginPopupNotice(api(f), -1, 8)).toBe(8)
+  expect(f.mock.calls[2][0]).toContain('config/save')
+  expect(JSON.parse(f.mock.calls[2][1].body)).toEqual({ login_popup_notice_id: 8 })
+})
+it('rejects hidden selections, stale config, malformed config and unverified writes', async () => {
+  const hidden = vi
+    .fn()
+    .mockResolvedValueOnce(json({ site: { login_popup_notice_id: -1 } }))
+    .mockResolvedValueOnce(json([notice]))
+  await expect(saveLoginPopupNotice(api(hidden), -1, 8)).rejects.toThrow('已发布')
+  expect(hidden).toHaveBeenCalledTimes(2)
+  await expect(
+    readLoginPopupNotice(api(vi.fn().mockResolvedValueOnce(json({ site: {} })))),
+  ).rejects.toThrow('格式错误')
+  await expect(
+    saveLoginPopupNotice(
+      api(vi.fn().mockResolvedValueOnce(json({ site: { login_popup_notice_id: 0 } }))),
+      -1,
+      0,
+    ),
+  ).rejects.toThrow('已变化')
+  const wrong = vi
+    .fn()
+    .mockResolvedValueOnce(json({ site: { login_popup_notice_id: -1 } }))
+    .mockResolvedValueOnce(json(true))
+    .mockResolvedValueOnce(json({ site: { login_popup_notice_id: -1 } }))
+  await expect(saveLoginPopupNotice(api(wrong), -1, 0)).rejects.toSatisfy(requiresReview)
 })

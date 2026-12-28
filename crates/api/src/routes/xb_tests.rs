@@ -343,7 +343,7 @@ async fn check_web(s: &AppState) {
         .await
         .unwrap();
     sqlx::query("UPDATE v2_user SET password=$1,is_admin=true WHERE id=91")
-        .bind(hash)
+        .bind(&hash)
         .execute(&c.db)
         .await
         .unwrap();
@@ -424,6 +424,43 @@ async fn check_web(s: &AppState) {
             sqlx::query("INSERT INTO v2_payment_reconciliation(order_id,trade_no,user_id,payment_id,callback_no,paid_amount,order_status,reason) VALUES($1,'xb-reconciliation-fixture',91,$2,$3,1234,2,'late_payment_after_cancel')")
                 .bind(order_id).bind(payment_id).bind(callback).execute(&c.db).await.unwrap();
         }
+        // Second batch: isolated plans, users, gift and one-use mail/quick-login tokens.
+        // Store ephemeral vouchers in PostgreSQL (not optional Redis cache).
+        for (key, value) in [
+            ("currency", json!("USD")),
+            ("currency_symbol", json!("$")),
+            ("login_with_mail_link_enable", json!(true)),
+            ("login_popup_notice_id", json!(0)),
+        ] {
+            c.settings.set(key, value).await.unwrap();
+        }
+        let group_id: i64 = sqlx::query_scalar("SELECT group_id FROM v2_plan WHERE id=9")
+            .fetch_one(&c.db).await.unwrap();
+        let hidden_plan: i64 = sqlx::query_scalar("INSERT INTO v2_plan(group_id,name,transfer_enable,prices,show,sell,renew,capacity_limit) VALUES($1,'XB hidden fixture',10737418240,$2,false,false,false,0) RETURNING id")
+            .bind(group_id).bind(json!({"reset_traffic":500})).fetch_one(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_plan(group_id,name,transfer_enable,prices,show,sell,renew) VALUES($1,'XB mixed fixture',10737418240,$2,true,true,true)")
+            .bind(group_id).bind(json!({"monthly":1000,"onetime":2000})).execute(&c.db).await.unwrap();
+        let inviter: i64 = sqlx::query_scalar("INSERT INTO v2_user(email,password,uuid,token) VALUES('xb-money-inviter@example.org',$1,$2,$3) RETURNING id")
+            .bind(&hash).bind(Uuid::new_v4()).bind(Uuid::new_v4().simple().to_string()).fetch_one(&c.db).await.unwrap();
+        let mut active_id = 0;
+        for (address, active) in [("xb-money-active@example.org", true), ("xb-money-expired@example.org", false)] {
+            let uid: i64 = sqlx::query_scalar("INSERT INTO v2_user(email,password,uuid,token,plan_id,group_id,transfer_enable,u,expired_at,invite_user_id) VALUES($1,$2,$3,$4,$5,$6,10737418240,10737418240,CASE WHEN $7 THEN NOW()+INTERVAL '30 days' ELSE NOW()-INTERVAL '1 day' END,$8) RETURNING id")
+                .bind(address).bind(&hash).bind(Uuid::new_v4()).bind(Uuid::new_v4().simple().to_string()).bind(hidden_plan).bind(group_id).bind(active).bind(inviter).fetch_one(&c.db).await.unwrap();
+            if active { active_id = uid; }
+        }
+        assert!(active_id > 0);
+        let now = chrono::Utc::now().timestamp();
+        let gift_template: i64 = sqlx::query_scalar("INSERT INTO v2_gift_card_template(name,type,admin_id,rewards,special_config) VALUES('XB money gift fixture',1,91,$1,$2) RETURNING id")
+            .bind(json!({"balance":1000,"transfer_enable":2.0,"invite_reward_rate":0.2}))
+            .bind(json!({"festival_bonus":1.5,"start_time":now-3600,"end_time":now+3600})).fetch_one(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_gift_card_code(template_id,code,expires_at,max_usage) VALUES($1,'XB-MONEY-GIFT-01',NOW()+INTERVAL '1 day',1)")
+            .bind(gift_template).execute(&c.db).await.unwrap();
+        let ordinary_mail_token = Uuid::new_v4().simple().to_string();
+        let admin_mail_token = Uuid::new_v4().simple().to_string();
+        for (token, uid) in [(&ordinary_mail_token, active_id), (&admin_mail_token, 91)] {
+            sqlx::query("INSERT INTO v2_ephemeral_kv(key,value,expires_at) VALUES($1,$2,NOW()+INTERVAL '20 minutes')")
+                .bind(xboard_core::services::cache_keys::temp_token(token)).bind(uid.to_string()).execute(&c.db).await.unwrap();
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
@@ -442,6 +479,9 @@ async fn check_web(s: &AppState) {
                 ))
                 .env("XB_TEST_ORIGIN", origin)
                 .env("XB_TEST_PASSWORD", password)
+                .env("XB_TEST_ORDINARY_MAIL_TOKEN", ordinary_mail_token)
+                .env("XB_TEST_ADMIN_MAIL_TOKEN", admin_mail_token)
+                .env("XB_TEST_ORDINARY_EMAIL", "xb-money-active@example.org")
                 .status()
                 .unwrap()
         })

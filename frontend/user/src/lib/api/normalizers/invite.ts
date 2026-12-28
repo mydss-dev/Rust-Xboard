@@ -1,6 +1,7 @@
 import type { InviteStat } from '@/lib/api/types'
 export type RawInviteCode = {
   code: string
+  pv?: number
   status: boolean | number
   created_at: number
 }
@@ -28,6 +29,7 @@ export type RawInviteFetchData = {
 export function normalizeInviteCode(item: RawInviteCode) {
   return {
     code: item.code,
+    pv: Number.isSafeInteger(item.pv) && item.pv! >= 0 ? item.pv! : null,
     status: typeof item.status === 'boolean' ? (item.status ? 1 : 0) : Number(item.status ?? 0),
     created_at: Number(item.created_at ?? 0),
   }

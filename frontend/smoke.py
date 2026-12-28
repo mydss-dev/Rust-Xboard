@@ -9,6 +9,10 @@ import zlib
 from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
+from smoke_node_auth import check_node_auth_settings
+from smoke_notices import check_notices
+from smoke_plans_gifts import exercise_plans_gifts
+from smoke_auth_links import exercise_auth_links
 
 origin = os.environ["XB_TEST_ORIGIN"]
 assert origin.startswith("http://127.0.0.1:")
@@ -194,6 +198,7 @@ def check_admin_two_factor(browser, admin):
         dialog.get_by_role('button', name='确认', exact=True).click()
     assert bound.value.ok
     recovery = dialog.locator('ul code').first.inner_text()
+    unused_recovery = dialog.locator('ul code').nth(1).inner_text()
     dialog.get_by_role('button', name='已保存', exact=True).click()
     dialog.get_by_role('button', name='关闭', exact=True).click()
     fresh = browser.new_context(base_url=origin)
@@ -218,6 +223,7 @@ def check_admin_two_factor(browser, admin):
         print('fixture admin TOTP setup, invalid challenge response and recovery-code sign-in passed', flush=True)
     finally:
         fresh.close()
+    return unused_recovery
 
 
 def exercise_first_batch(browser):
@@ -343,7 +349,11 @@ def exercise_first_batch(browser):
             assert ledger_row.get_by_role('button', name='确认收款', exact=True).count() == 0
         print('first-batch browser registration, duplicate rejection, attachment, ticket status and reconciliation marks passed', flush=True)
         check_secret_saves(admin)
-        check_admin_two_factor(browser, admin)
+        check_node_auth_settings(admin)
+        check_notices(browser, admin)
+        exercise_plans_gifts(browser)
+        unused_recovery = check_admin_two_factor(browser, admin)
+        exercise_auth_links(browser, origin, unused_recovery)
     finally:
         user_context.close()
         admin_context.close()

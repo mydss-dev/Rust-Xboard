@@ -1,7 +1,7 @@
 import { useAuth } from '@/features/auth/auth-context'
 import { useAuthConfig } from '@/features/auth/use-auth-config'
 import { CaptchaWidget } from '@/components/captcha-widget'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { ArrowRight, LoaderCircle, MailCheck } from 'lucide-react'
@@ -21,6 +21,7 @@ import { appConfig } from '@/lib/config'
 import {
   register,
   registerSchema,
+  recordInviteVisit,
   sendRegisterEmailVerify,
   type RegisterInput,
 } from '@/lib/api/services/auth'
@@ -43,6 +44,14 @@ export function RegisterPage() {
   const auth = useAuthConfig()
   const { adoptSession } = useAuth()
   const [searchParams] = useSearchParams()
+  const inviteVisit = useRef<string | null>(null)
+  const urlInvite = searchParams.get('code')?.trim() ?? ''
+  useEffect(() => {
+    if (!urlInvite || inviteVisit.current === urlInvite) return
+    inviteVisit.current = urlInvite
+    // PV is analytics, not a registration precondition.
+    void recordInviteVisit(urlInvite).catch(() => {})
+  }, [urlInvite])
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const [sendingCode, setSendingCode] = useState(false)
@@ -55,7 +64,7 @@ export function RegisterPage() {
       email_code: '',
       password: '',
       confirmPassword: '',
-      invite_code: searchParams.get('code') ?? '',
+      invite_code: urlInvite,
     },
   })
 

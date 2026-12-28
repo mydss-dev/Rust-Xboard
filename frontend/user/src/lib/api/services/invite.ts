@@ -94,7 +94,7 @@ export async function getCommissionDetails(page=1){
 export async function generateInviteCode() {
   if (appConfig.enableMock) {
     if (mockInvite.codes.length >= 5) throw new Error('有效邀请码已达到数量限制')
-    const code = { code: 'DEMO' + crypto.randomUUID().replaceAll('-', '').slice(0, 4).toUpperCase(), status: 0, created_at: Math.floor(Date.now()/1000) }
+    const code = { code: 'DEMO' + crypto.randomUUID().replaceAll('-', '').slice(0, 4).toUpperCase(), pv: 0, status: 0, created_at: Math.floor(Date.now()/1000) }
     mockInvite.codes.unshift(code)
     return code
   }

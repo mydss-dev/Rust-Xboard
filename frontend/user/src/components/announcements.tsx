@@ -5,7 +5,7 @@ import { getNotices } from '@/lib/api/services/knowledge'
 
 export function Announcements() {
   const query = useQuery({ queryKey: ['notices'], queryFn: getNotices, staleTime: 60_000 })
-  const latest = [...(query.data ?? [])].sort((a,b)=>(b.created_at??0)-(a.created_at??0))[0]
+  const latest = query.data?.[0]
   if (query.isPending) return <section className='px-4 lg:px-6' aria-label='服务公告'><div className='announcement-banner announcement-loading' role='status' aria-label='正在加载公告'/></section>
   if (query.isError || !latest) return null
   return <section className='px-4 lg:px-6' aria-label='服务公告'>
