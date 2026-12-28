@@ -1,6 +1,6 @@
 import { RowActions } from '@/components/row-actions'
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSession } from '@/app/session'
 import {
   auditList,
@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input'
 import { SearchBox } from '@/components/common'
 import { Button } from '@/components/ui/button'
 import { LogCleanup } from './log-cleanup'
+import { refreshLogPages } from '@/domain/system-logs'
 import {
   Table,
   TableHeader,
@@ -36,6 +37,7 @@ import {
 const initial: AuditFilters = { current: 1, pageSize: 20, action: '', adminId: '', keyword: '' }
 export function Audit() {
   const { api } = useSession(),
+    cache = useQueryClient(),
     [filters, setFilters] = useState(initial),
     [draft, setDraft] = useState(initial),
     [error, setError] = useState<unknown>(null),
@@ -210,10 +212,10 @@ export function Audit() {
           kind="audit"
           title="审计日志"
           onClose={() => setCleanup(false)}
-          onDeleted={() => {
+          onDeleted={async () => {
             setDetail(null)
+            await refreshLogPages(cache, ['audit'])
             setFilters((f) => ({ ...f, current: 1 }))
-            void q.refetch()
           }}
         />
       )}

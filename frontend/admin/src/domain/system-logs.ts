@@ -1,3 +1,4 @@
+import type { QueryClient, QueryKey } from '@tanstack/react-query'
 import { isRecord, type RecordData, type XboardApi } from '@/api/client'
 import { ReviewRequiredError } from '@/domain/mutation'
 export type LogKind = 'job' | 'login' | 'mail'
@@ -149,4 +150,11 @@ export async function cleanupLogs(
     throw error
   }
   return { matched: result.matched, deleted: result.deleted }
+}
+
+// Cleanup affects the entire log table, not just the selected page or filters.
+// Cancel pre-cleanup reads, discard every cached page and re-read active observers.
+export async function refreshLogPages(cache: QueryClient, key: QueryKey) {
+  await cache.cancelQueries({ queryKey: key })
+  await cache.resetQueries({ queryKey: key })
 }

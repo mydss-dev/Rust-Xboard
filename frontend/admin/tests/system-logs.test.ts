@@ -1,3 +1,5 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query'
+import { refreshLogPages } from '../src/domain/system-logs'
 import { describe, it, expect, vi } from 'vitest'
 import { XboardApi } from '../src/api/client'
 import {
@@ -169,3 +171,41 @@ describe('IP ban contracts', () => {
     )
   })
 })
+
+
+it.each([['system-logs', 'job'], ['system-logs', 'login'], ['system-logs', 'mail'], ['audit']])(
+  'cleanup clears fresh cached first page and alternate filters (%s %s)',
+  async (...parts) => {
+    const prefix = parts.filter((key): key is string => typeof key === 'string')
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 10_000, retry: false } } })
+    const first = [...prefix, { current: 1, keyword: 'deleted' }]
+    const second = [...prefix, { current: 2, keyword: 'deleted' }]
+    const other = [...prefix, { current: 1, keyword: 'other' }]
+    const unrelated = ['unrelated']
+    const stale = { data: ['removed'], total: 11 }
+    const fresh = { data: [], total: 0 }
+    client.setQueryData(first, stale)
+    client.setQueryData(second, stale)
+    client.setQueryData(other, stale)
+    client.setQueryData(unrelated, 'keep')
+    const readSecond = vi.fn(async () => fresh)
+    const observer = new QueryObserver(client, { queryKey: second, queryFn: readSecond })
+    const unsubscribe = observer.subscribe(() => {})
+    try {
+      expect(readSecond).not.toHaveBeenCalled() // all pages initially fresh
+      await refreshLogPages(client, prefix)
+      expect(readSecond).toHaveBeenCalledOnce()
+      expect(client.getQueryData(second)).toEqual(fresh)
+      expect(client.getQueryData(first)).toBeUndefined()
+      expect(client.getQueryData(other)).toBeUndefined()
+      expect(client.getQueryData(unrelated)).toBe('keep')
+      const readFirst = vi.fn(async () => fresh)
+      // Returning to page 1 must really fetch, not supply the still-fresh 10 old rows.
+      expect(await client.fetchQuery({ queryKey: first, queryFn: readFirst })).toEqual(fresh)
+      expect(readFirst).toHaveBeenCalledOnce()
+    } finally {
+      unsubscribe()
+      client.clear()
+    }
+  },
+)

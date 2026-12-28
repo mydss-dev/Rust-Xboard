@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSession } from '@/app/session'
 import {
   logList,
@@ -35,6 +35,7 @@ import {
 import { RowActions } from '@/components/row-actions'
 import { EditorDialog } from '@/components/editor-dialog'
 import { LogCleanup } from './log-cleanup'
+import { refreshLogPages } from '@/domain/system-logs'
 const schemas = {
   job: [
     ['job_name', '任务'],
@@ -69,6 +70,7 @@ function cell(row: LogRow, key: string) {
 }
 export function SystemLogs({ kind }: { kind: LogKind }) {
   const { api } = useSession()
+  const cache = useQueryClient()
   const [filters, setFilters] = useState(initialLogFilters),
     [draft, setDraft] = useState(initialLogFilters)
   const [error, setError] = useState<unknown>(null),
@@ -270,10 +272,10 @@ export function SystemLogs({ kind }: { kind: LogKind }) {
           kind={kind}
           title={title}
           onClose={() => setCleanup(false)}
-          onDeleted={() => {
+          onDeleted={async () => {
             setDetail(null)
+            await refreshLogPages(cache, ['system-logs', kind])
             setFilters((f) => ({ ...f, current: 1 }))
-            void q.refetch()
           }}
         />
       )}

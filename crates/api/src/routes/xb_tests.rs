@@ -474,6 +474,7 @@ async fn check_web(s: &AppState) {
             .bind(inviter).execute(&c.db).await.unwrap();
         sqlx::query("INSERT INTO v2_subscription_risk_burns(user_id,token_hash,first_success_at,expires_at) VALUES($1,repeat('a',64),EXTRACT(EPOCH FROM NOW())::bigint,EXTRACT(EPOCH FROM NOW())::bigint+3600)")
             .bind(inviter).execute(&c.db).await.unwrap();
+        check_subscribe_risk_search(&c.db, inviter).await;
         let mut active_id = 0;
         for (address, active) in [("xb-money-active@example.org", true), ("xb-money-expired@example.org", false)] {
             let uid: i64 = sqlx::query_scalar("INSERT INTO v2_user(email,password,uuid,token,plan_id,group_id,transfer_enable,u,expired_at,invite_user_id) VALUES($1,$2,$3,$4,$5,$6,10737418240,10737418240,CASE WHEN $7 THEN NOW()+INTERVAL '30 days' ELSE NOW()-INTERVAL '1 day' END,$8) RETURNING id")
@@ -531,4 +532,92 @@ async fn check_web(s: &AppState) {
         let channel: (String, bool) = sqlx::query_as("SELECT config->>'key',enable FROM v2_payment WHERE name='XB fixture masked channel'").fetch_one(&c.db).await.unwrap();
         assert_eq!(channel, ("fixture-payment-key-v2".to_owned(), false));
     }
+}
+
+
+// Real PostgreSQL regression: the count query must use the same user join as
+// the page query, including the email branch of keyword filters.
+async fn check_subscribe_risk_search(db: &sqlx::PgPool, inviter: i64) {
+    use xboard_core::{
+        redis_pool::RuntimeRedisCache,
+        services::admin::{
+            dto::{SubscribeRiskBurnQuery, SubscribeRiskEventQuery},
+            pg_store::PgRedisAdminStore,
+            store::AdminStore,
+        },
+    };
+    let store = PgRedisAdminStore::new(db.clone(), RuntimeRedisCache::disabled());
+    let email = "xb-money-inviter@example.org";
+    let missing = "does-not-match-any-fixture@example.invalid";
+
+    // Case-insensitive email and IP matches return the same count and page rows;
+    // unmatched and literal LIKE metacharacters must not accidentally match.
+    for (keyword, expected) in [
+        (Some(email), 1),
+        (Some("XB-MONEY-INVITER"), 1),
+        (Some("192.0.2.1"), 1),
+        (Some(missing), 0),
+        (Some("%"), 0),
+        (None, 1),
+    ] {
+        let query = SubscribeRiskEventQuery {
+            user_id: Some(inviter),
+            keyword: keyword.map(str::to_owned),
+            decision: Some("deny".into()),
+            reason: Some("ip_limit".into()),
+            page_size: Some(1),
+            ..Default::default()
+        };
+        let (rows, total) = store.query_subscribe_risk_events(&query).await.unwrap();
+        assert_eq!(total, expected, "risk event count for {keyword:?}");
+        assert_eq!(rows.len() as i64, total, "risk event page count");
+        if let Some(row) = rows.first() {
+            assert_eq!(row.user_id, inviter);
+            assert_eq!(row.email.as_deref(), Some(email));
+            assert_eq!(row.ip.as_deref(), Some("192.0.2.1"));
+        }
+        let (second_page, total_again) = store
+            .query_subscribe_risk_events(&SubscribeRiskEventQuery {
+                current: Some(2),
+                ..query
+            })
+            .await
+            .unwrap();
+        assert_eq!(total_again, expected);
+        assert!(second_page.is_empty());
+    }
+
+    for (keyword, expected) in [
+        (Some(email), 1),
+        (Some("XB-MONEY-INVITER"), 1),
+        (Some(missing), 0),
+        (Some("%"), 0),
+        (None, 1),
+    ] {
+        let query = SubscribeRiskBurnQuery {
+            user_id: Some(inviter),
+            keyword: keyword.map(str::to_owned),
+            status: Some("pending".into()),
+            page_size: Some(1),
+            ..Default::default()
+        };
+        let (rows, total) = store.query_subscribe_risk_burns(&query).await.unwrap();
+        assert_eq!(total, expected, "risk burn count for {keyword:?}");
+        assert_eq!(rows.len() as i64, total, "risk burn page count");
+        if let Some(row) = rows.first() {
+            assert_eq!(row.user_id, inviter);
+            assert_eq!(row.email.as_deref(), Some(email));
+            assert_eq!(row.status, "pending");
+        }
+        let (second_page, total_again) = store
+            .query_subscribe_risk_burns(&SubscribeRiskBurnQuery {
+                current: Some(2),
+                ..query
+            })
+            .await
+            .unwrap();
+        assert_eq!(total_again, expected);
+        assert!(second_page.is_empty());
+    }
+    println!("PostgreSQL subscription risk searches: email / IP / user ID / literal patterns / pagination passed");
 }

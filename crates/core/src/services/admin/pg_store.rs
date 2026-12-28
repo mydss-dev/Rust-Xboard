@@ -1717,14 +1717,16 @@ impl AdminStore for PgRedisAdminStore {
             let page_size = q.page_size.unwrap_or(10).clamp(1, 100);
             let offset = current.saturating_sub(1).saturating_mul(page_size);
 
-            let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(
-                "SELECT COUNT(*)::BIGINT FROM v2_subscription_risk_events e WHERE 1=1",
-            );
-            let mut data_qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            // Both pagination queries must see u.email when applying keyword filters.
+            // LEFT JOIN deliberately retains historical events for deleted users.
+            let base_from =
+                "FROM v2_subscription_risk_events e LEFT JOIN v2_user u ON u.id = e.user_id WHERE 1=1";
+            let mut count_qb: QueryBuilder<Postgres> =
+                QueryBuilder::new(format!("SELECT COUNT(*)::BIGINT {base_from}"));
+            let mut data_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
                 "SELECT e.id, e.user_id, u.email, e.ip, e.user_agent, e.decision, \
-                 e.reason, e.response_status::BIGINT, e.blocked_until, e.created_at \
-                 FROM v2_subscription_risk_events e LEFT JOIN v2_user u ON u.id = e.user_id WHERE 1=1",
-            );
+                 e.reason, e.response_status::BIGINT, e.blocked_until, e.created_at {base_from}",
+            ));
             macro_rules! push_subscribe_risk_filters {
                 ($qb:expr) => {
                     if let Some(uid) = q.user_id {
@@ -1822,14 +1824,16 @@ impl AdminStore for PgRedisAdminStore {
             let page_size = q.page_size.unwrap_or(10).clamp(1, 100);
             let offset = current.saturating_sub(1).saturating_mul(page_size);
 
-            let mut count_qb: QueryBuilder<Postgres> = QueryBuilder::new(
-                "SELECT COUNT(*)::BIGINT FROM v2_subscription_risk_burns b WHERE 1=1",
-            );
-            let mut data_qb: QueryBuilder<Postgres> = QueryBuilder::new(
+            // Use the same join in the count and page query: filtering by email
+            // must not fail only when a keyword is supplied.
+            let base_from =
+                "FROM v2_subscription_risk_burns b LEFT JOIN v2_user u ON u.id = b.user_id WHERE 1=1";
+            let mut count_qb: QueryBuilder<Postgres> =
+                QueryBuilder::new(format!("SELECT COUNT(*)::BIGINT {base_from}"));
+            let mut data_qb: QueryBuilder<Postgres> = QueryBuilder::new(format!(
                 "SELECT b.user_id, u.email, b.first_success_at, b.expires_at, \
-                 b.rotated_at, b.cancelled_at \
-                 FROM v2_subscription_risk_burns b LEFT JOIN v2_user u ON u.id = b.user_id WHERE 1=1",
-            );
+                 b.rotated_at, b.cancelled_at {base_from}",
+            ));
             macro_rules! push_subscribe_risk_burn_filters {
                 ($qb:expr) => {
                     if let Some(uid) = q.user_id {

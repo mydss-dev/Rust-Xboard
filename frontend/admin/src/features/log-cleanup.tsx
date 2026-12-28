@@ -24,7 +24,7 @@ export function LogCleanup({
   kind: CleanupKind
   title: string
   onClose: () => void
-  onDeleted: () => void
+  onDeleted: () => Promise<void>
 }) {
   const { api } = useSession(),
     operation = useOperation()
@@ -47,9 +47,9 @@ export function LogCleanup({
     if (matched == null || matched === 0 || blocked) return
     await operation.run(
       () => cleanupLogs(api, kind, range, false, before),
-      (result) => {
+      async (result) => {
         toast.success('已清理 ' + result.deleted + ' 条日志')
-        onDeleted()
+        await onDeleted()
         onClose()
       },
     )
