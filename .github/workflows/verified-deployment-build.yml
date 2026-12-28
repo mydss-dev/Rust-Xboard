@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 'c03042e9c39374e2ab9b646e7623424278ee0c35'
+          ref: '2bd3710b4615b31d3557904a6b4757d152598955'
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -21,7 +21,7 @@ jobs:
       - name: Build approved Rust release binaries
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 'c03042e9c39374e2ab9b646e7623424278ee0c35'
+          test "$(git rev-parse HEAD)" = '2bd3710b4615b31d3557904a6b4757d152598955'
           cargo build --release --locked --package xboard-api --bin xboard-api --bin xboard-cli
           strip target/release/xboard-api target/release/xboard-cli
           mkdir deployment
