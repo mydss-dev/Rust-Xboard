@@ -69,7 +69,7 @@ const basics: FieldSpec[] = [
   { key: 'name', label: '节点名称', placeholder: '例如：日本 01', required: true },
   { key: 'host', label: '连接地址', placeholder: '例如：node.example.com', required: true },
   { key: 'port', label: '连接端口', placeholder: '例如：10016', required: true },
-  { key: 'server_port', label: '服务端口', placeholder: '例如：10016', required: true },
+  { key: 'server_port', label: '服务端口', placeholder: '例如：10016', required: true, kind: 'number', integer: true, min: 1, max: 65535 },
   {
     key: 'relay_port',
     label: '转发端口',

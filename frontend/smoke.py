@@ -18,6 +18,7 @@ from smoke_telegram_suite import check_telegram_suite
 from smoke_notices import check_notices
 from smoke_plans_gifts import exercise_plans_gifts
 from smoke_auth_links import exercise_auth_links
+from smoke_business_e2e import exercise_business_e2e
 
 origin = os.environ["XB_TEST_ORIGIN"]
 assert origin.startswith("http://127.0.0.1:")
@@ -373,6 +374,7 @@ def exercise_first_batch(browser):
             ("Telegram Suite", lambda: check_telegram_suite(admin)),
             ("login notices", lambda: check_notices(browser, admin)),
             ("plans and gift cards", lambda: exercise_plans_gifts(browser)),
+            ("business e2e", lambda: exercise_business_e2e(browser, admin)),
             ("administrator 2FA and auth links", lambda: exercise_auth_links(
                 browser, origin, check_admin_two_factor(browser, admin))),
         ]:

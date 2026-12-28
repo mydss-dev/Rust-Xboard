@@ -9,7 +9,11 @@ it.each(['70000','1-80','0','NaN','1.5'])('rejects invalid actual listen port %s
 })
 it('permits a public Hysteria port range with a single local listen port', () => {
   const node = { ...base, type: 'hysteria', port: '443-450', protocol_settings: { version: 2 } }
-  expect(nodePayload(node, {})).toMatchObject({ port: '443-450', server_port: '10443' })
+  expect(nodePayload(node, {})).toMatchObject({ port: '443-450', server_port: 10443 })
+})
+it.each(['10443', 10443])('serializes service port %s as an integer for create and edit', (server_port) => {
+  expect(nodePayload({ ...base, server_port }, {}).server_port).toBe(10443)
+  expect(nodePayload({ ...base, id: 7 }, { server_port }).server_port).toBe(10443)
 })
 it('rejects plaintext TCP Vision without changing the configured Flow', () => {
   const bad = { tls: 0, network: 'tcp', flow: 'xtls-rprx-vision' }

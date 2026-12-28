@@ -47,7 +47,7 @@ it('starts every supported protocol off the subscription list with the backend e
     ).not.toThrow()
   }
 })
-it('copies as disabled and retains machine and protocol settings', async () => {
+it.each([null, 28043])('copies as disabled, clears relay port %s and retains machine and protocol settings', async (relay_port) => {
   const source = {
     ...newNode(), port: '443', server_port: '443',
     id: 7,
@@ -55,12 +55,13 @@ it('copies as disabled and retains machine and protocol settings', async () => {
     show: true,
     enabled: true,
     machine_id: 3,
+    relay_port,
     code: 'private',
     u: 10,
     d: 20,
     protocol_settings: { tls: 2, reality_settings: { private_key: 'fixture' } },
   }
-  const copied = { ...source, id: 8, show: false, enabled: false, code: null, u: 0, d: 0 },
+  const copied = { ...source, id: 8, show: false, enabled: false, relay_port: null, code: null, u: 0, d: 0 },
     f = vi
       .fn()
       .mockResolvedValueOnce(json([source]))
@@ -71,6 +72,7 @@ it('copies as disabled and retains machine and protocol settings', async () => {
   expect(rows[1]).toMatchObject({
     enabled: false,
     machine_id: 3,
+    relay_port: null,
     name: 'live',
     show: false,
     code: null,
@@ -83,12 +85,20 @@ it('copies as disabled and retains machine and protocol settings', async () => {
 })
 
 it('does not confirm success if an older backend kept the copied node running', async () => {
-  const source = { ...newNode(), id: 7, enabled: true, machine_id: 3, port: '10443', server_port: '10443' }
+  const source = { ...newNode(), id: 7, enabled: true, machine_id: 3, port: '10443', server_port: '10443', relay_port: null }
   const activeCopy = { ...source, id: 8, show: false, code: null, u: 0, d: 0 }
   const f = vi.fn().mockResolvedValueOnce(json([source])).mockResolvedValueOnce(json(true))
     .mockResolvedValueOnce(json([source, activeCopy]))
   await expect(duplicateNode(api(f), source)).rejects.toThrow('enabled')
   expect(f.mock.calls).toHaveLength(3)
+})
+
+it('rejects a copy that erroneously retains the original relay port', async () => {
+  const source = { ...newNode(), id: 7, enabled: true, relay_port: 28043, port: '443', server_port: 443 }
+  const copy = { ...source, id: 8, enabled: false, show: false, code: null, u: 0, d: 0 }
+  const f = vi.fn().mockResolvedValueOnce(json([source])).mockResolvedValueOnce(json(true))
+    .mockResolvedValueOnce(json([source, copy]))
+  await expect(duplicateNode(api(f), source)).rejects.toThrow('relay_port')
 })
 
 it('accepts backend protocol defaults on create without ignoring input loss', async () => {
@@ -111,6 +121,7 @@ it('accepts backend protocol defaults on create without ignoring input loss', as
       ]),
     )
   expect((await createNode(api(f), draft)).id).toBe(11)
+  expect(JSON.parse(f.mock.calls[1][1].body)).toMatchObject({ port: '443', server_port: 443 })
 })
 it('does not accept losing an explicitly submitted multiplex default', async () => {
   const draft = { ...newNode(), port: '443', server_port: '443', name: 'fixture', host: 'fixture.invalid' }

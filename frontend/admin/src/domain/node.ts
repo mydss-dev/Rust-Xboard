@@ -196,6 +196,7 @@ export function nodePayload(original: RecordData, changes: RecordData): RecordDa
       !Number.isInteger(Number(result.server_port)) || Number(result.server_port) < 1 ||
       Number(result.server_port) > 65535)
     throw Error('服务端口必须是 1 到 65535 的整数')
+  result.server_port = Number(result.server_port)
   const settings = protocolSettingsForSave(String(result.type), result.protocol_settings)
   result.protocol_settings = settings
   const existing = original.id != null

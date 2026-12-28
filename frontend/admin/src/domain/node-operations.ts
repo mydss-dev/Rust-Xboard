@@ -81,6 +81,7 @@ export async function duplicateNode(api: XboardApi, original: RecordData) {
         ...pick(source, nodeKeys),
         show: false,
         enabled: false,
+        relay_port: null,
         code: null,
         u: 0,
         d: 0,
