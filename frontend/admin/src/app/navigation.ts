@@ -30,6 +30,13 @@ import {
   Files,
   FileCode,
   ScrollText,
+  ShieldAlert,
+  ShieldCheck,
+  Send,
+  Ban,
+  ListChecks,
+  LogIn,
+  MailCheck,
   type LucideIcon,
 } from 'lucide-react'
 
@@ -48,6 +55,8 @@ export const navigation: NavigationSection[] = [
     items: [
       ['/users', '用户管理', UserRound],
       ['/tickets', '工单管理', Ticket],
+      ['/subscribe-guard', '订阅防共享', ShieldAlert],
+      ['/subscribe-risk', '订阅风控', ShieldCheck],
     ],
   },
   {
@@ -115,6 +124,7 @@ export const navigation: NavigationSection[] = [
       ['/settings', '系统设置', Settings2],
       ['/payments', '支付渠道', CreditCard],
       ['/plugins', '插件管理', Blocks],
+      ['/telegram-suite', 'Telegram 套件', Send],
     ],
   },
   {
@@ -124,6 +134,10 @@ export const navigation: NavigationSection[] = [
     items: [
       ['/system', '运行状态', Activity],
       ['/audit', '审计日志', ScrollText],
+      ['/job-logs', '任务日志', ListChecks],
+      ['/login-logs', '登录日志', LogIn],
+      ['/mail-logs', '邮件日志', MailCheck],
+      ['/ip-ban', 'IP 封禁', Ban],
     ],
   },
 ]

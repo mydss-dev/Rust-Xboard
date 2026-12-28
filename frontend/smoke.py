@@ -11,6 +11,10 @@ from urllib.parse import urlsplit
 
 from playwright.sync_api import expect, sync_playwright
 from smoke_node_auth import check_node_auth_settings
+from smoke_redis_cache import check_redis_cache
+from smoke_subscribe_security import check_subscribe_security
+from smoke_system_logs import check_system_logs
+from smoke_telegram_suite import check_telegram_suite
 from smoke_notices import check_notices
 from smoke_plans_gifts import exercise_plans_gifts
 from smoke_auth_links import exercise_auth_links
@@ -363,6 +367,10 @@ def exercise_first_batch(browser):
         for label, check in [
             ("SMTP/payment settings", lambda: check_secret_saves(admin)),
             ("node authentication", lambda: check_node_auth_settings(admin)),
+            ("Redis cache state", lambda: check_redis_cache(admin)),
+            ("subscription security", lambda: check_subscribe_security(admin)),
+            ("IP ban and system logs", lambda: check_system_logs(admin)),
+            ("Telegram Suite", lambda: check_telegram_suite(admin)),
             ("login notices", lambda: check_notices(browser, admin)),
             ("plans and gift cards", lambda: exercise_plans_gifts(browser)),
             ("administrator 2FA and auth links", lambda: exercise_auth_links(

@@ -436,6 +436,24 @@ async fn check_web(s: &AppState) {
         ] {
             c.settings.set(key, value).await.unwrap();
         }
+        // Redis acceptance exercises the PostgreSQL-only fallback, never a real Redis instance.
+        assert!(c.config.redis_url.is_none() && c.config.redis_nodes.is_empty());
+        c.settings.set("redis_cache_enable", json!(true)).await.unwrap();
+        c.settings.set("redis_cluster_enable", json!(false)).await.unwrap();
+        // Synthetic older logs exercise real pagination/filtering and previewed cleanup.
+        sqlx::query("INSERT INTO v2_user_login_log(email,ip,user_agent,success,failure_reason,created_at) SELECT 'xb-log-fixture-'||g||'@example.org','198.51.100.10','Fixture UA',false,'fixture login failure',NOW()-INTERVAL '8 days' FROM generate_series(1,11) g")
+            .execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_job_run_log(queue,job_name,success,error,attempts,duration_ms,started_at,finished_at,created_at) SELECT 'fixture-log-queue','xb-log-fixture-'||g,false,'fixture job failure',1,42,NOW()-INTERVAL '8 days',NOW()-INTERVAL '8 days',NOW()-INTERVAL '8 days' FROM generate_series(1,11) g")
+            .execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_mail_log(email,subject,template_name,error,created_at,updated_at) SELECT 'xb-log-fixture-'||g||'@example.org','fixture mail subject','verify','fixture mail failure',NOW()-INTERVAL '8 days',NOW()-INTERVAL '8 days' FROM generate_series(1,11) g")
+            .execute(&c.db).await.unwrap();
+        // Recent successful records must survive the seven-day cleanup.
+        sqlx::query("INSERT INTO v2_user_login_log(email,ip,user_agent,success,created_at) VALUES('xb-log-fixture-recent@example.org','198.51.100.10','Fixture UA',true,NOW())")
+            .execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_job_run_log(queue,job_name,success,attempts,duration_ms,started_at,finished_at,created_at) VALUES('fixture-log-queue','xb-log-fixture-recent',true,1,42,NOW(),NOW(),NOW())")
+            .execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_mail_log(email,subject,template_name,created_at,updated_at) VALUES('xb-log-fixture-recent@example.org','fixture mail subject','verify',NOW(),NOW())")
+            .execute(&c.db).await.unwrap();
         // Browser-only users must not inherit the imported relay's permission group.
         // Keep all existing mTLS identity assertions intact.
         let group_id: i64 = sqlx::query_scalar("INSERT INTO v2_server_group(name) VALUES('XB browser-only group') RETURNING id")
@@ -446,6 +464,13 @@ async fn check_web(s: &AppState) {
             .bind(group_id).bind(json!({"monthly":1000,"onetime":2000})).execute(&c.db).await.unwrap();
         let inviter: i64 = sqlx::query_scalar("INSERT INTO v2_user(email,password,uuid,token) VALUES('xb-money-inviter@example.org',$1,$2,$3) RETURNING id")
             .bind(&hash).bind(Uuid::new_v4()).bind(Uuid::new_v4().simple().to_string()).fetch_one(&c.db).await.unwrap();
+        // Subscription guard/risk records belong to the browser-only inviter.
+        sqlx::query("INSERT INTO v2_subscribe_log(user_id,ip,client,success,created_at) VALUES($1,'192.0.2.1','fixture',true,NOW()),($1,'192.0.2.2','fixture',true,NOW())")
+            .bind(inviter).execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_subscription_risk_events(user_id,ip,decision,reason,response_status,created_at) VALUES($1,'192.0.2.1','deny','ip_limit',429,EXTRACT(EPOCH FROM NOW())::bigint)")
+            .bind(inviter).execute(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_subscription_risk_burns(user_id,token_hash,first_success_at,expires_at) VALUES($1,repeat('a',64),EXTRACT(EPOCH FROM NOW())::bigint,EXTRACT(EPOCH FROM NOW())::bigint+3600)")
+            .bind(inviter).execute(&c.db).await.unwrap();
         let mut active_id = 0;
         for (address, active) in [("xb-money-active@example.org", true), ("xb-money-expired@example.org", false)] {
             let uid: i64 = sqlx::query_scalar("INSERT INTO v2_user(email,password,uuid,token,plan_id,group_id,transfer_enable,u,expired_at,invite_user_id) VALUES($1,$2,$3,$4,$5,$6,10737418240,10737418240,CASE WHEN $7 THEN NOW()+INTERVAL '30 days' ELSE NOW()-INTERVAL '1 day' END,$8) RETURNING id")
@@ -486,6 +511,7 @@ async fn check_web(s: &AppState) {
                 .env("XB_TEST_ORDINARY_MAIL_TOKEN", ordinary_mail_token)
                 .env("XB_TEST_ADMIN_MAIL_TOKEN", admin_mail_token)
                 .env("XB_TEST_ORDINARY_EMAIL", "xb-money-active@example.org")
+                .env("XB_TEST_GUARD_USER_ID", inviter.to_string())
                 .status()
                 .unwrap()
         })

@@ -10,9 +10,9 @@ import {
   navigationLabel,
 } from '../src/app/navigation'
 
-it('retains twenty-two core sidebar destinations plus overview, with optional pages mapped to their parent', () => {
+it('retains twenty-nine explicit sidebar destinations plus overview, with optional pages mapped to their parent', () => {
   const paths = navigation.flatMap((group) => group.items.map(([path]) => path))
-  expect(new Set(paths).size).toBe(22)
+  expect(new Set(paths).size).toBe(29)
   expect(paths).toEqual(
     expect.arrayContaining([
       '/users',
@@ -48,6 +48,11 @@ it('retains twenty-two core sidebar destinations plus overview, with optional pa
   expect(sectionForPath('/statistics/traffic')).toBe('statistics')
   expect(paths).not.toContain('/statistics')
   expect(sectionForPath('/gift-cards')).toBe('marketing')
+  expect(sectionForPath('/subscribe-guard')).toBe('users')
+  expect(sectionForPath('/subscribe-risk')).toBe('users')
+  expect(sectionForPath('/telegram-suite')).toBe('system')
+  for (const path of ['/ip-ban', '/job-logs', '/login-logs', '/mail-logs'])
+    expect(sectionForPath(path)).toBe('operations')
   expect(paths.slice().sort()).toEqual(
     [
       '/users',
@@ -72,6 +77,13 @@ it('retains twenty-two core sidebar destinations plus overview, with optional pa
       '/statistics/revenue',
       '/statistics/traffic',
       '/audit',
+      '/subscribe-guard',
+      '/subscribe-risk',
+      '/telegram-suite',
+      '/ip-ban',
+      '/job-logs',
+      '/login-logs',
+      '/mail-logs',
     ].sort(),
   )
 })
