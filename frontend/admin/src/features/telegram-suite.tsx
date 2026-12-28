@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { useSession } from '@/app/session'
 import type { RecordData } from '@/api/client'
@@ -184,6 +184,7 @@ function SuiteConfiguration({
   onBusy: (v: boolean) => void
 }) {
   const { api } = useSession()
+  const cache = useQueryClient()
   const q = useQuery({
     queryKey: ['telegram-suite', 'config'],
     queryFn: ({ signal }) => suiteConfig(api, signal),
@@ -205,8 +206,8 @@ function SuiteConfiguration({
     return () => onBusy(false)
   }, [operation.busy, onBusy])
   useEffect(() => {
-    if (!source && q.data) setSource(q.data)
-  }, [source, q.data])
+    if (q.data && !dirty && !operation.busy && !restoring) setSource(q.data)
+  }, [q.data, dirty, operation.busy, restoring])
   async function reload() {
     if (
       dirty &&
@@ -230,8 +231,12 @@ function SuiteConfiguration({
   async function save() {
     if (!source || !dirty) return
     await operation.run(
-      () => saveSuiteConfig(api, source, draft),
+      async () => {
+        await cache.cancelQueries({ queryKey: ['telegram-suite', 'config'] })
+        return saveSuiteConfig(api, source, draft)
+      },
       (saved) => {
+        cache.setQueryData(['telegram-suite', 'config'], saved)
         setSource(saved)
         setDraft({})
         toast.success('配置已保存')
@@ -268,7 +273,10 @@ function SuiteConfiguration({
         <Button
           type="button"
           variant="outline"
-          onClick={() => setRestoring(true)}
+          onClick={async () => {
+            await cache.cancelQueries({ queryKey: ['telegram-suite', 'config'] })
+            setRestoring(true)
+          }}
           disabled={dirty || operation.busy || operation.reviewRequired}
         >
           恢复配置
@@ -342,6 +350,7 @@ function SuiteConfiguration({
           source={source}
           onClose={() => setRestoring(false)}
           onSaved={(saved) => {
+            cache.setQueryData(['telegram-suite', 'config'], saved)
             setSource(saved)
             setRestoring(false)
           }}

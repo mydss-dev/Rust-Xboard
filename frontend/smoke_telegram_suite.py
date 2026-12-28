@@ -36,8 +36,17 @@ def check_telegram_suite(admin):
         admin.get_by_role('button', name='保存配置', exact=True).click()
     assert saved.value.ok and saved.value.json()['data']['saved'] == ['broadcast_batch_size']
     expect(admin.get_by_role('button', name='保存配置', exact=True)).to_be_disabled()
+    admin.get_by_role('tab', name='概览', exact=True).click()
+    admin.get_by_role('tab', name='配置', exact=True).click()
+    expect(field).to_have_value(str(alternate))
     admin.reload()
     admin.get_by_role('tab', name='配置', exact=True).click()
+    expect(field).to_have_value(str(alternate))
+    field.fill('')
+    admin.get_by_role('button', name='保存配置', exact=True).click()
+    admin.get_by_text('广播每批人数：值无效', exact=True).wait_for()
+    expect(field).to_have_value('')
+    admin.get_by_role('button', name='取消更改', exact=True).click()
     expect(field).to_have_value(str(alternate))
     # Backup format and preview/apply restore of the same benign setting.
     with request('backup','GET') as backup:
