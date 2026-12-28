@@ -1,0 +1,36 @@
+name: Verified deployment binary
+on:
+  push:
+    branches: ['deploy/parity-20261228-build']
+permissions:
+  contents: read
+env:
+  CARGO_TERM_COLOR: always
+jobs:
+  linux-amd64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 'c03042e9c39374e2ab9b646e7623424278ee0c35'
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          prefix-key: release-linux-amd64
+      - name: Build approved Rust release binaries
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 'c03042e9c39374e2ab9b646e7623424278ee0c35'
+          cargo build --release --locked --package xboard-api --bin xboard-api --bin xboard-cli
+          strip target/release/xboard-api target/release/xboard-cli
+          mkdir deployment
+          cp target/release/xboard-api target/release/xboard-cli deployment/
+          git rev-parse HEAD > deployment/COMMIT
+          (cd deployment && sha256sum xboard-api xboard-cli COMMIT > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xboard-verified-linux-amd64
+          path: deployment/
+          retention-days: 3
+          if-no-files-found: error
