@@ -3214,7 +3214,8 @@ mod tests {
         ];
         let (surplus, ids) =
             compute_periodic_surplus(&orders, utc(2026, 1, 19, 16, 24, 0), None, 0, false);
-        assert_eq!(ids, vec![1, 2]);
+        // Only the current order contributes; replaced history must stay completed.
+        assert_eq!(ids, vec![2]);
         assert_eq!(surplus, 26_000);
     }
 
