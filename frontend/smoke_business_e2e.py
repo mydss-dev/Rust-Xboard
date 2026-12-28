@@ -41,7 +41,28 @@ def node_row(admin, name=NODE):
     return admin.locator("tbody tr").filter(has=admin.get_by_text(name, exact=True))
 
 
-def create_node(admin):
+def verify_node_save(admin, result, label, findings):
+    """Preserve and record the genuine UI rejection; only on the synthetic
+    fixture try a *diagnostic* integer conversion to isolate the root cause.
+    This is not a product fallback, and the original failure remains a failure.
+    """
+    if result.ok:
+        return True
+    payload = result.request.post_data_json
+    message = result.json().get("message", "")
+    print("E2E BUG", label, "HTTP", result.status, "server_port type", type(payload.get("server_port")).__name__, "message", message, flush=True)
+    findings.append(label + " rejected by real backend")
+    if result.status != 422 or not isinstance(payload.get("server_port"), str):
+        raise AssertionError(f"{label} HTTP {result.status}: {message}")
+    diagnostic = {**payload, "server_port": int(payload["server_port"])}
+    corrected = admin.request.post(ORIGIN+ADMIN+"server/manage/save",data=diagnostic,headers=auth(admin))
+    assert corrected.ok, f"numeric diagnostic HTTP {corrected.status}: {corrected.json().get('message','')}"
+    print("E2E DIAGNOSTIC",label,"changing only server_port string to integer succeeded; continuing other fixture checks",flush=True)
+    admin.goto("/fixture/nodes")
+    return False
+
+
+def create_node(admin, findings):
     admin.goto("/fixture/nodes")
     admin.get_by_role("button", name="新增节点", exact=True).click()
     dlg = admin.get_by_role("dialog")
@@ -55,8 +76,8 @@ def create_node(admin):
     expect(choice).to_be_checked()
     with response(admin, ADMIN + "server/manage/save", "POST") as saved:
         dlg.get_by_role("button", name="创建节点", exact=True).click()
-    assert saved.value.ok, f"node create HTTP {saved.value.status}"
-    expect(dlg).to_be_hidden()
+    if verify_node_save(admin,saved.value,"blank node create",findings):
+        expect(dlg).to_be_hidden()
     record = next(n for n in nodes(admin) if n["name"] == NODE)
     assert record["enabled"] and not record["show"] and record["machine_id"] == 1
     assert float(record["rate"]) == 2 and int(record["server_port"]) == 41001
@@ -73,8 +94,8 @@ def create_node(admin):
     dlg.get_by_label("连接地址", exact=False).fill("audit-node-edited.invalid")
     with response(admin, ADMIN + "server/manage/save", "POST") as updated:
         dlg.get_by_role("button", name="保存更改", exact=True).click()
-    assert updated.value.ok
-    expect(dlg).to_be_hidden()
+    if verify_node_save(admin,updated.value,"node edit",findings):
+        expect(dlg).to_be_hidden()
     admin.reload()
     row = node_row(admin)
     expect(row).to_contain_text("audit-node-edited.invalid")
@@ -89,11 +110,11 @@ def create_node(admin):
     assert int(config.json()["server_port"]) == 41001
     wrong = admin.request.get(ORIGIN + "/api/v2/server/config", params={**params, "token": "invalid-fixture-token"})
     assert wrong.status in (401, 403)
-    print("E2E node: blank create, edit/reload, show, machine discovery, config and wrong-token refusal passed", flush=True)
+    print("E2E node: fixture persisted, edit/readback, show, machine discovery, config and wrong-token refusal checked; original UI save failures separately recorded", flush=True)
     return record["id"]
 
 
-def copy_node(admin, node_id, relay=False):
+def copy_node(admin, node_id, findings, relay=False):
     admin.goto("/fixture/nodes")
     row=node_row(admin)
     expect(row).to_have_count(1)
@@ -104,8 +125,8 @@ def copy_node(admin, node_id, relay=False):
         dlg.get_by_label("转发端口", exact=False).fill("41002")
         with response(admin, ADMIN+"server/manage/save","POST") as saved:
             dlg.get_by_role("button", name="保存更改", exact=True).click()
-        assert saved.value.ok
-        expect(dlg).to_be_hidden()
+        if verify_node_save(admin,saved.value,"node relay-port edit",findings):
+            expect(dlg).to_be_hidden()
         assert next(n for n in nodes(admin) if n["id"]==node_id)["relay_port"]==41002
     before={n["id"] for n in nodes(admin)}
     row.get_by_role("button", name=f"节点 {NODE} 更多操作").click()
@@ -190,7 +211,8 @@ def checkout(browser, plan_id, node_id, admin):
             assert r.ok
             return r.json()["users"]
         buyer_uuid=user_get("getSubscribe")["uuid"]
-        assert all(u["uuid"]!=buyer_uuid for u in available())
+        if node_id is not None:
+            assert all(u["uuid"]!=buyer_uuid for u in available())
         page.goto("/plans")
         card=page.locator(".plan-card").filter(has=page.get_by_role("heading",name=PLAN,exact=True))
         expect(card).to_contain_text("$12.34")
@@ -217,26 +239,30 @@ def checkout(browser, plan_id, node_id, admin):
             return page.request.get(ORIGIN+"/api/v1/client/subscribe",params={"token":sub["token"],"flag":"sing-box"},headers={"User-Agent":agent})
         subs=subscription()
         assert subs.ok, f"authorized subscription HTTP {subs.status}"
-        assert "audit-node-edited.invalid" in subs.text()
         assert "src.example.org" not in subs.text()
-        for _ in range(50):
-            users=available()
-            buyer=next((u for u in users if u["uuid"]==buyer_uuid),None)
-            if buyer: break
-            time.sleep(.3)
-        assert buyer, "purchased user not propagated to assigned node"
-        assert all(u["uuid"]!=buyer_uuid for u in available(77))
-        print("E2E purchase: full balance settlement, plan/expiry/group activation, subscription and node user list passed",flush=True)
-        # Real node report endpoint and replay protection; no external traffic.
-        batch=uuid.uuid4().hex
-        for _ in range(2):
-            r=page.request.post(ORIGIN+"/api/v2/server/report",params=params,data={"batch_id":batch,"traffic":{str(buyer["id"]):[1048576,2097152]}})
-            assert r.ok
-        after=user_get("getSubscribe")
-        assert after["u"]==2097152 and after["d"]==4194304, f"2x billing or idempotency mismatch: {after['u']},{after['d']}"
-        page.goto("/dashboard")
-        expect(page.get_by_role("heading",name=PLAN,exact=True)).to_be_visible()
-        print("E2E traffic: node reports, 2x user billing and repeated batch dedup passed",flush=True)
+        print("E2E purchase: full balance settlement, plan/expiry and subscription passed",flush=True)
+        if node_id is not None:
+            assert "audit-node-edited.invalid" in subs.text()
+            for _ in range(50):
+                users=available()
+                buyer=next((u for u in users if u["uuid"]==buyer_uuid),None)
+                if buyer: break
+                time.sleep(.3)
+            assert buyer, "purchased user not propagated to assigned node"
+            assert all(u["uuid"]!=buyer_uuid for u in available(77))
+            print("E2E permissions: assigned node receives purchased user, unrelated node does not",flush=True)
+            # Real node report endpoint and replay protection; no external traffic.
+            batch=uuid.uuid4().hex
+            for _ in range(2):
+                r=page.request.post(ORIGIN+"/api/v2/server/report",params=params,data={"batch_id":batch,"traffic":{str(buyer["id"]):[1048576,2097152]}})
+                assert r.ok
+            after=user_get("getSubscribe")
+            assert after["u"]==2097152 and after["d"]==4194304, f"2x billing or idempotency mismatch: {after['u']},{after['d']}"
+            page.goto("/dashboard")
+            expect(page.get_by_role("heading",name=PLAN,exact=True)).to_be_visible()
+            print("E2E traffic: node reports, 2x user billing and repeated batch dedup passed",flush=True)
+        else:
+            print("E2E BLOCKED node permissions and traffic: node creation did not succeed",flush=True)
         # Change risk policy only on the fixture, via its real management form.
         admin.goto("/fixture/subscribe-risk")
         admin.get_by_role("tab",name="配置",exact=True).click()
@@ -262,7 +288,7 @@ def exercise_business_e2e(browser, admin):
     results=[]
     node_id=None
     plan_id=None
-    for label, fn in [("node create/edit",lambda:create_node(admin)),("plan create",lambda:make_plan(admin))]:
+    for label, fn in [("node create/edit",lambda:create_node(admin,results)),("plan create",lambda:make_plan(admin))]:
         try:
             result=fn()
             if label=="node create/edit":node_id=result
@@ -271,16 +297,16 @@ def exercise_business_e2e(browser, admin):
             results.append(label)
             print("E2E FAIL",label,type(e).__name__,str(e)[:1200],flush=True)
             admin.goto("/fixture/users")
-    if node_id and plan_id:
+    if plan_id:
         try:checkout(browser,plan_id,node_id,admin)
         except Exception as e:
             results.append("purchase/subscription/billing/risk")
             print("E2E FAIL purchase/subscription/billing/risk",type(e).__name__,str(e)[:1200],flush=True)
     else:
-        results.append("purchase/subscription/billing/risk blocked by create failure")
+        results.append("purchase/subscription/billing/risk blocked by plan create failure")
     if node_id:
         for relay in (False,True):
-            try:copy_node(admin,node_id,relay)
+            try:copy_node(admin,node_id,results,relay)
             except Exception as e:
                 results.append("node copy relay" if relay else "node copy")
                 print("E2E FAIL copy",relay,type(e).__name__,str(e)[:1200],flush=True)
