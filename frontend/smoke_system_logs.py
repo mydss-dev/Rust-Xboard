@@ -71,7 +71,7 @@ def check_system_logs(admin):
         search.fill("xb-log-fixture-")
         admin.get_by_label("执行结果", exact=True).select_option("failure")
         if route == "mail-logs":
-            admin.get_by_label("邮件模板", exact=True).select_option("verify")
+            admin.get_by_role("combobox", name="邮件模板", exact=True).select_option("verify")
         with api_response(endpoint) as filtered:
             admin.get_by_role("button", name="查询", exact=True).click()
         assert filtered.value.ok
