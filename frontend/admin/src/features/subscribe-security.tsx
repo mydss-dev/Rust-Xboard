@@ -4,7 +4,10 @@ import { toast } from 'sonner'
 import { useSession } from '@/app/session'
 import type { RecordData } from '@/api/client'
 import { PageLayout } from '@/components/page-layout'
-import { Empty, ErrorBox, Loading, NativeSelect, Pager } from '@/components/common'
+import { Empty, ErrorBox, Loading, NativeSelect, Pager, SearchBox } from '@/components/common'
+import { DateTimeField } from '@/components/date-time-field'
+import { StatCard } from '@/components/statistics-parts'
+import { ToolbarFilters } from '@/components/toolbar-filters'
 import { confirmAction } from '@/components/confirm-action'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -192,28 +195,29 @@ function SecurityPage({ area }: { area: SecurityArea }) {
   })
   return (
     <PageLayout title={area === 'guard' ? '订阅防共享' : '订阅风控'} description="">
-      {q.isPending ? (
-        <Loading />
-      ) : q.isError ? (
-        <ErrorBox error={q.error} retry={() => void q.refetch()} />
-      ) : (
-        <div
-          className={
-            area === 'guard'
-              ? 'grid gap-3 grid-cols-2 lg:grid-cols-4 xl:grid-cols-5'
-              : 'grid gap-3 grid-cols-2 lg:grid-cols-4'
-          }
+      <div className="mb-4">
+        {q.isPending ? (
+          <Loading />
+        ) : q.isError ? (
+          <ErrorBox error={q.error} retry={() => void q.refetch()} />
+        ) : (
+          <div
+            className={
+              'grid grid-cols-2 gap-3 [&_.metric]:min-w-0 [&_.metric]:p-3 [&_.metric_strong]:mt-2 [&_.metric_strong]:text-xl sm:[&_.metric]:p-4 sm:[&_.metric_strong]:text-2xl ' +
+              (area === 'guard' ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4')
+            }
+          >
+            {Object.entries(dashboardLabels[area]).map(([key, label]) => (
+              <StatCard key={key} label={label} value={text(q.data[key])} />
+            ))}
+          </div>
+        )}
+      </div>
+      <Tabs value={tab} onValueChange={setTab} className="gap-4">
+        <TabsList
+          className="settings-tabs"
+          aria-label={area === 'guard' ? '防共享分类' : '风控分类'}
         >
-          {Object.entries(dashboardLabels[area]).map(([key, label]) => (
-            <div className="data-panel p-4" key={key}>
-              <div className="text-sm text-muted-foreground">{label}</div>
-              <div className="mt-2 text-2xl font-semibold tabular-nums">{text(q.data[key])}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
           {tabs.map((t) => (
             <TabsTrigger key={t} value={t}>
               {titles[t]}
@@ -326,84 +330,92 @@ function SecurityList({ area, tab }: { area: SecurityArea; tab: SecurityTab }) {
   }
   return (
     <section className="data-panel">
-      <div className="flex flex-wrap gap-3 items-end border-b p-4">
+      <div className="toolbar">
         {tab !== 'user-stats' && (
-          <Input
-            className="w-52"
+          <SearchBox
             aria-label="关键词"
-            placeholder={tab === 'logs' || tab === 'events' ? '邮箱 / IP' : '邮箱'}
+            placeholder={tab === 'logs' || tab === 'events' ? '搜索邮箱或 IP' : '搜索邮箱'}
             value={keyword}
-            onChange={(e) => change(setKeyword, e.target.value)}
+            onChange={(v) => change(setKeyword, v)}
           />
         )}
         {['logs', 'events', 'burns'].includes(tab) && (
-          <NativeSelect
-            label="状态"
-            options={([['', '全部状态']] as [string, string][]).concat(options)}
-            value={outcome}
-            onChange={(v) => change(setOutcome, v)}
-          />
-        )}
-        {tab === 'events' && (
-          <NativeSelect
-            label="风控原因"
-            options={([['', '全部原因']] as [string, string][]).concat(
-              Object.entries(reasonLabels),
+          <ToolbarFilters active={[outcome, reason, start, end].filter(Boolean).length}>
+            <NativeSelect
+              label="状态"
+              options={([['', '全部状态']] as [string, string][]).concat(options)}
+              value={outcome}
+              onChange={(v) => change(setOutcome, v)}
+            />
+            {tab === 'events' && (
+              <NativeSelect
+                label="风控原因"
+                options={([['', '全部原因']] as [string, string][]).concat(
+                  Object.entries(reasonLabels),
+                )}
+                value={reason}
+                onChange={(v) => change(setReason, v)}
+              />
             )}
-            value={reason}
-            onChange={(v) => change(setReason, v)}
-          />
+            {(tab === 'logs' || tab === 'events') && (
+              <>
+                <div className="w-36 min-w-0 max-sm:w-full">
+                  <DateTimeField
+                    dateOnly
+                    label="开始日期"
+                    emptyLabel="开始日期"
+                    value={start}
+                    onChange={(v) => change(setStart, v)}
+                  />
+                </div>
+                <div className="w-36 min-w-0 max-sm:w-full">
+                  <DateTimeField
+                    dateOnly
+                    label="结束日期"
+                    emptyLabel="结束日期"
+                    value={end}
+                    onChange={(v) => change(setEnd, v)}
+                  />
+                </div>
+              </>
+            )}
+          </ToolbarFilters>
         )}
         {(tab === 'logs' || tab === 'events') && (
-          <>
-            <div>
-              <Label htmlFor={tab + '-start'}>开始日期</Label>
+          <div className="flex min-w-0 items-center gap-2 sm:ml-auto max-sm:col-span-full max-sm:justify-end">
+            <Label
+              className="shrink-0 whitespace-nowrap text-muted-foreground"
+              htmlFor={tab + '-days'}
+            >
+              保留天数
+            </Label>
+            <div className="w-20 shrink-0">
               <Input
-                id={tab + '-start'}
-                type="date"
-                value={start}
-                onChange={(e) => change(setStart, e.target.value)}
+                id={tab + '-days'}
+                type="number"
+                min={1}
+                value={days}
+                onChange={(e) => setDays(e.target.value)}
               />
             </div>
-            <div>
-              <Label htmlFor={tab + '-end'}>结束日期</Label>
-              <Input
-                id={tab + '-end'}
-                type="date"
-                value={end}
-                onChange={(e) => change(setEnd, e.target.value)}
-              />
-            </div>
-            <div className="flex gap-2 items-end sm:ml-auto">
-              <div>
-                <Label htmlFor={tab + '-days'}>保留天数</Label>
-                <Input
-                  id={tab + '-days'}
-                  type="number"
-                  className="w-24"
-                  min={1}
-                  value={days}
-                  onChange={(e) => setDays(e.target.value)}
-                />
-              </div>
-              <Button
-                variant="outline"
-                disabled={
-                  action.busy ||
-                  !Number.isSafeInteger(Number(days)) ||
-                  Number(days) < 1 ||
-                  Number(days) > Math.floor(Date.now() / 86400000)
-                }
-                onClick={() => void clean()}
-              >
-                清理记录
-              </Button>
-            </div>
-          </>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              disabled={
+                action.busy ||
+                !Number.isSafeInteger(Number(days)) ||
+                Number(days) < 1 ||
+                Number(days) > Math.floor(Date.now() / 86400000)
+              }
+              onClick={() => void clean()}
+            >
+              清理记录
+            </Button>
+          </div>
         )}
         {tab === 'user-stats' && (
           <>
-            <div>
+            <div className="field w-40 max-sm:w-full">
               <Label htmlFor="stats-hours">统计窗口（小时）</Label>
               <Input
                 id="stats-hours"
@@ -413,7 +425,7 @@ function SecurityList({ area, tab }: { area: SecurityArea; tab: SecurityTab }) {
                 onChange={(e) => change(setHours, e.target.value)}
               />
             </div>
-            <div>
+            <div className="field w-40 max-sm:w-full">
               <Label htmlFor="stats-ip">最少独立 IP</Label>
               <Input
                 id="stats-ip"
@@ -657,18 +669,17 @@ function SecurityConfig({ area }: { area: SecurityArea }) {
     if (ok) setDraft(null)
   }
   return (
-    <section className="data-panel max-w-4xl p-4 space-y-5">
+    <section className="settings-panel">
       {configGroups[area].map((group) => (
-        <div key={group.title} className="space-y-3 border-b pb-4">
-          <h2 className="font-medium">{group.title}</h2>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <section key={group.title} className="settings-section">
+          <div className="settings-section-heading">
+            <h2 className="text-sm font-semibold">{group.title}</h2>
+          </div>
+          <div className="settings-fields">
             {group.fields.map((f) => (
-              <div
-                key={f.key}
-                className={f.type === 'textarea' ? 'sm:col-span-2 space-y-2' : 'space-y-2'}
-              >
+              <div key={f.key} className={f.type === 'textarea' ? 'field col-span-full' : 'field'}>
                 {f.type === 'boolean' ? (
-                  <div className="flex h-9 items-center justify-between rounded-md border px-3 gap-2">
+                  <div className="field-switch">
                     <Label htmlFor={f.key}>{f.label}</Label>
                     <Switch
                       id={f.key}
@@ -683,7 +694,7 @@ function SecurityConfig({ area }: { area: SecurityArea }) {
                     {f.type === 'select' ? (
                       <select
                         id={f.key}
-                        className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                        className="native-select w-full"
                         value={String(values[f.key])}
                         disabled={action.busy}
                         onChange={(e) => change(f.key, e.target.value)}
@@ -719,14 +730,11 @@ function SecurityConfig({ area }: { area: SecurityArea }) {
               </div>
             ))}
           </div>
-        </div>
+        </section>
       ))}
       {validation != null && <ErrorBox error={validation} />}
       {action.error != null && <ErrorBox error={action.error} />}
-      <div className="flex gap-2">
-        <Button disabled={!draft || action.busy || q.isFetching} onClick={() => void save()}>
-          保存配置
-        </Button>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
         <Button
           variant="outline"
           disabled={!draft || action.busy}
@@ -736,6 +744,9 @@ function SecurityConfig({ area }: { area: SecurityArea }) {
           }}
         >
           取消修改
+        </Button>
+        <Button disabled={!draft || action.busy || q.isFetching} onClick={() => void save()}>
+          保存配置
         </Button>
       </div>
     </section>

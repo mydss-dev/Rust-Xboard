@@ -6,7 +6,7 @@ import { useOperation } from '@/hooks/use-operation'
 import { OperationFeedback } from '@/components/editor-dialog'
 import { NativeSelect } from '@/components/common'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { DateTimeField } from '@/components/date-time-field'
 import {
   Dialog,
   DialogContent,
@@ -92,13 +92,13 @@ export function LogCleanup({
         {kind === 'mail' && (
           <div className="field">
             <label htmlFor="cleanup-before">自定义截止时间</label>
-            <Input
+            <DateTimeField
               id="cleanup-before"
-              type="datetime-local"
+              label="自定义截止时间"
               value={before}
               disabled={blocked}
-              onChange={(e) => {
-                setBefore(e.target.value)
+              onChange={(value) => {
+                setBefore(value)
                 reset()
               }}
             />

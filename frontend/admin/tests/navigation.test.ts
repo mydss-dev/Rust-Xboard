@@ -48,11 +48,15 @@ it('retains twenty-nine explicit sidebar destinations plus overview, with option
   expect(sectionForPath('/statistics/traffic')).toBe('statistics')
   expect(paths).not.toContain('/statistics')
   expect(sectionForPath('/gift-cards')).toBe('marketing')
-  expect(sectionForPath('/subscribe-guard')).toBe('users')
-  expect(sectionForPath('/subscribe-risk')).toBe('users')
+  expect(sectionForPath('/subscribe-guard')).toBe('security')
+  expect(sectionForPath('/subscribe-risk')).toBe('security')
   expect(sectionForPath('/telegram-suite')).toBe('system')
-  for (const path of ['/ip-ban', '/job-logs', '/login-logs', '/mail-logs'])
-    expect(sectionForPath(path)).toBe('operations')
+  expect(sectionForPath('/ip-ban')).toBe('security')
+  expect(navigation.find((group) => group.id === 'security')?.label).toBe('安全风控')
+  expect(navigation.find((group) => group.id === 'logs')?.label).toBe('日志管理')
+  for (const path of ['/audit', '/job-logs', '/login-logs', '/mail-logs'])
+    expect(sectionForPath(path)).toBe('logs')
+  expect(sectionForPath('/system')).toBe('operations')
   expect(paths.slice().sort()).toEqual(
     [
       '/users',
@@ -114,6 +118,8 @@ it('only expands the target section, retaining other open and manually closed se
   expect(expandSection({}, sectionForPath('/orders'))).toEqual({ subscriptions: true })
   expect(expandSection({}, sectionForPath('/mail-templates'))).toEqual({ templates: true })
   expect(expandSection({}, sectionForPath('/coupons'))).toEqual({ marketing: true })
+  expect(expandSection({}, sectionForPath('/ip-ban'))).toEqual({ security: true })
+  expect(expandSection({}, sectionForPath('/login-logs'))).toEqual({ logs: true })
 })
 it('ignores malformed or unrelated stored preferences, preserving only boolean section choices', () => {
   expect(sectionPreferences(null)).toEqual({})

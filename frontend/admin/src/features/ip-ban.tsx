@@ -22,6 +22,7 @@ import { PageTitle, Refresh, Loading, ErrorBox, Empty } from '@/components/commo
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import {
   Table,
   TableHeader,
@@ -46,18 +47,20 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
   }
   const change = (key: string, value: unknown) => setDraft((d) => ({ ...d, [key]: value }))
   return (
-    <section className="data-panel p-4 space-y-4">
-      <h2 className="font-medium">IP 防爆破策略</h2>
-      <label className="flex items-center gap-3">
-        <Switch
-          aria-label="启用 IP 防爆破"
-          checked={draft.ip_ban_enable === true}
-          disabled={operation.busy}
-          onCheckedChange={(v) => change('ip_ban_enable', v)}
-        />
-        启用 IP 防爆破
-      </label>
-      <div className="form-grid">
+    <section className="settings-panel">
+      <div className="settings-section-heading">
+        <h2 className="text-sm font-semibold">IP 防爆破策略</h2>
+      </div>
+      <div className="settings-fields">
+        <label className="field-switch">
+          启用 IP 防爆破
+          <Switch
+            aria-label="启用 IP 防爆破"
+            checked={draft.ip_ban_enable === true}
+            disabled={operation.busy}
+            onCheckedChange={(v) => change('ip_ban_enable', v)}
+          />
+        </label>
         {policyNumbers.map(([key, label, max]) => (
           <div className="field" key={key}>
             <label htmlFor={key}>{label} *</label>
@@ -72,21 +75,20 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
             />
           </div>
         ))}
-      </div>
-      <div className="field">
-        <label htmlFor="ip-ban-whitelist">白名单</label>
-        <textarea
-          className="w-full rounded-md border bg-background p-3 text-sm"
-          rows={3}
-          id="ip-ban-whitelist"
-          placeholder={'203.0.113.7\n198.51.100.0/24'}
-          value={String(draft.ip_ban_whitelist)}
-          disabled={operation.busy}
-          onChange={(e) => change('ip_ban_whitelist', e.target.value)}
-        />
+        <div className="field col-span-full">
+          <label htmlFor="ip-ban-whitelist">白名单</label>
+          <Textarea
+            rows={3}
+            id="ip-ban-whitelist"
+            placeholder={'203.0.113.7\n198.51.100.0/24'}
+            value={String(draft.ip_ban_whitelist)}
+            disabled={operation.busy}
+            onChange={(e) => change('ip_ban_whitelist', e.target.value)}
+          />
+        </div>
       </div>
       <OperationFeedback operation={operation} />
-      <div className="flex justify-end gap-2">
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
         {(operation.reviewRequired || operation.error != null) && (
           <Button variant="outline" disabled={operation.busy} onClick={() => void reload()}>
             重新加载
@@ -193,10 +195,10 @@ export function IpBan() {
         />
       )}
       <section className="data-panel mt-4">
-        <div className="p-4">
-          <h2 className="font-medium mb-4">封禁列表</h2>
+        <div className="border-b p-4">
+          <h2 className="mb-4 text-sm font-semibold">封禁列表</h2>
           <form
-            className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_2fr_1fr_auto] sm:items-end"
+            className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end xl:grid-cols-[2fr_2fr_1fr_auto]"
             onSubmit={(e) => {
               e.preventDefault()
               void add()

@@ -88,7 +88,7 @@ export function Reconciliation() {
         <Refresh busy={q.isFetching || busy} errors={[q.error]} onClick={() => void q.refetch()} />
       </PageActions>
       <section className="data-panel">
-        <div className="flex flex-wrap items-center gap-3 border-b p-4">
+        <div className="toolbar">
           <NativeSelect
             label="对账状态"
             value={status}
@@ -164,7 +164,7 @@ export function Reconciliation() {
                   </TableCell>
                   <TableCell>
                     {row.status === 'pending_refund' ? (
-                      <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           variant="outline"
                           size="sm"
@@ -176,6 +176,7 @@ export function Reconciliation() {
                         <Button
                           variant="outline"
                           size="sm"
+                          className="text-destructive"
                           disabled={busy || q.isFetching}
                           onClick={() => void handle(row, 'refunded')}
                         >

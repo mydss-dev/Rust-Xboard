@@ -12,7 +12,8 @@ import {
 } from '@/domain/system-logs'
 import { date, text } from '@/domain/format'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
+import { DateTimeField } from '@/components/date-time-field'
+import { ToolbarFilters } from '@/components/toolbar-filters'
 import { Badge } from '@/components/ui/badge'
 import {
   Table,
@@ -152,7 +153,9 @@ export function SystemLogs({ kind }: { kind: LogKind }) {
             ]}
           />
           {kind === 'mail' && (
-            <>
+            <ToolbarFilters
+              active={[draft.template, draft.start, draft.end].filter(Boolean).length}
+            >
               <NativeSelect
                 label="邮件模板"
                 value={draft.template}
@@ -162,19 +165,25 @@ export function SystemLogs({ kind }: { kind: LogKind }) {
                   ...templateNames.map((v) => [v, v] as [string, string]),
                 ]}
               />
-              <Input
-                type="date"
-                aria-label="开始日期"
-                value={draft.start}
-                onChange={(e) => setDraft((d) => ({ ...d, start: e.target.value }))}
-              />
-              <Input
-                type="date"
-                aria-label="结束日期"
-                value={draft.end}
-                onChange={(e) => setDraft((d) => ({ ...d, end: e.target.value }))}
-              />
-            </>
+              <div className="w-36 min-w-0 max-sm:w-full">
+                <DateTimeField
+                  dateOnly
+                  label="开始日期"
+                  emptyLabel="开始日期"
+                  value={draft.start}
+                  onChange={(start) => setDraft((d) => ({ ...d, start }))}
+                />
+              </div>
+              <div className="w-36 min-w-0 max-sm:w-full">
+                <DateTimeField
+                  dateOnly
+                  label="结束日期"
+                  emptyLabel="结束日期"
+                  value={draft.end}
+                  onChange={(end) => setDraft((d) => ({ ...d, end }))}
+                />
+              </div>
+            </ToolbarFilters>
           )}
           <Button type="submit" variant="outline" disabled={q.isFetching}>
             查询

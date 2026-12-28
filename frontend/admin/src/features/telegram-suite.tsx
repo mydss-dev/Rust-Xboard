@@ -6,6 +6,9 @@ import type { RecordData } from '@/api/client'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { DateTimeField } from '@/components/date-time-field'
+import { StatCard } from '@/components/statistics-parts'
+import { PageActions, PageLayout } from '@/components/page-layout'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import {
   Table,
@@ -15,16 +18,7 @@ import {
   TableRow,
   TableHead,
 } from '@/components/ui/table'
-import {
-  PageTitle,
-  Refresh,
-  Loading,
-  ErrorBox,
-  Empty,
-  Field,
-  NativeSelect,
-  Pager,
-} from '@/components/common'
+import { Refresh, Loading, ErrorBox, Empty, Field, NativeSelect, Pager } from '@/components/common'
 import { EditorDialog, OperationFeedback } from '@/components/editor-dialog'
 import { confirmAction } from '@/components/confirm-action'
 import { useOperation } from '@/hooks/use-operation'
@@ -121,16 +115,16 @@ function Overview() {
   })
   return (
     <>
-      <div className="flex justify-end">
+      <PageActions>
         <Refresh busy={q.isFetching} manual onClick={() => void q.refetch()} />
-      </div>
+      </PageActions>
       {q.isError ? (
         <ErrorBox error={q.error} retry={() => void q.refetch()} />
       ) : q.isPending ? (
         <Loading />
       ) : (
         q.data && (
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&_.metric]:min-w-0 [&_.metric]:p-3 [&_.metric_strong]:mt-2 [&_.metric_strong]:text-xl sm:[&_.metric]:p-4 sm:[&_.metric_strong]:text-2xl">
             {[
               ['绑定用户', q.data.bound_users],
               ['今日签到', q.data.checkins_today],
@@ -142,10 +136,7 @@ function Overview() {
               ],
               ['最新广播', q.data.latest_broadcast ? cell(q.data.latest_broadcast, 'status') : '—'],
             ].map(([label, value]) => (
-              <section key={String(label)} className="data-panel p-4">
-                <h2 className="text-sm text-muted-foreground">{label}</h2>
-                <p className="mt-2 text-xl font-semibold">{value}</p>
-              </section>
+              <StatCard key={String(label)} label={String(label)} value={text(value)} />
             ))}
             <section className="data-panel p-4 sm:col-span-2">
               <h2 className="font-medium">投递状态</h2>
@@ -261,7 +252,7 @@ function SuiteConfiguration({
   }
   return (
     <>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <PageActions>
         <Button
           type="button"
           variant="outline"
@@ -282,7 +273,7 @@ function SuiteConfiguration({
           恢复配置
         </Button>
         <Refresh busy={q.isFetching || operation.busy} manual onClick={() => void reload()} />
-      </div>
+      </PageActions>
       {q.isError && <ErrorBox error={q.error} retry={() => void reload()} />}
       <form
         onSubmit={(e) => {
@@ -466,30 +457,7 @@ function LogPanel({ tab }: { tab: SuiteLogTab }) {
   const filterLabels = { status: '状态', kind: '类型', action: '操作类型', user_id: '用户 ID' }
   return (
     <section className="data-panel">
-      <form
-        className="toolbar"
-        onSubmit={(e) => {
-          e.preventDefault()
-          setPage(1)
-          setFilter({ ...draft })
-          setDetail(null)
-        }}
-      >
-        {filters.map((key) => (
-          <Input
-            key={key}
-            className="max-w-48"
-            aria-label={filterLabels[key]}
-            placeholder={filterLabels[key]}
-            value={draft[key] ?? ''}
-            onChange={(e) => setDraft((prev) => ({ ...prev, [key]: e.target.value }))}
-          />
-        ))}
-        {filters.length > 0 && (
-          <Button type="submit" variant="outline">
-            查询
-          </Button>
-        )}
+      <PageActions>
         <Button
           type="button"
           variant="outline"
@@ -506,7 +474,32 @@ function LogPanel({ tab }: { tab: SuiteLogTab }) {
             void q.refetch()
           }}
         />
-      </form>
+      </PageActions>
+      {filters.length > 0 && (
+        <form
+          className="toolbar"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setPage(1)
+            setFilter({ ...draft })
+            setDetail(null)
+          }}
+        >
+          {filters.map((key) => (
+            <Input
+              key={key}
+              className="max-w-48 max-sm:max-w-full"
+              aria-label={filterLabels[key]}
+              placeholder={filterLabels[key]}
+              value={draft[key] ?? ''}
+              onChange={(e) => setDraft((prev) => ({ ...prev, [key]: e.target.value }))}
+            />
+          ))}
+          <Button type="submit" variant="outline">
+            查询
+          </Button>
+        </form>
+      )}
       {q.isError ? (
         <ErrorBox error={q.error} retry={() => void q.refetch()} />
       ) : q.isPending ? (
@@ -708,19 +701,20 @@ function CleanupDialog({
         />
       </div>
       {range === 'custom' && (
-        <label className="field mt-3">
-          清理时间
-          <Input
-            type="datetime-local"
-            disabled={operation.reviewRequired}
+        <div className="field mt-3">
+          <label htmlFor="suite-cleanup-before">清理时间</label>
+          <DateTimeField
+            id="suite-cleanup-before"
+            label="清理时间"
+            disabled={operation.busy || operation.reviewRequired}
             value={before}
-            onChange={(e) => {
-              setBefore(e.target.value)
+            onChange={(value) => {
+              setBefore(value)
               setPreview(null)
               operation.reset()
             }}
           />
-        </label>
+        </div>
       )}
       {preview && <p className="mt-3">匹配 {preview.matched} 条记录</p>}
       <OperationFeedback operation={operation} />
@@ -764,23 +758,19 @@ export function TelegramSuite() {
     )
   }
   return (
-    <>
-      <PageTitle
-        title="Telegram 套件"
-        description=""
-        actions={
-          <Button
-            type="button"
-            variant="outline"
-            disabled={operation.busy || operation.reviewRequired || dirty || configBusy}
-            onClick={() => void sync()}
-          >
-            同步命令
-          </Button>
-        }
-      />
+    <PageLayout title="Telegram 套件" description="">
+      <PageActions>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={operation.busy || operation.reviewRequired || dirty || configBusy}
+          onClick={() => void sync()}
+        >
+          同步命令
+        </Button>
+      </PageActions>
       <OperationFeedback operation={operation} />
-      <Tabs value={tab} onValueChange={(next) => void switchTab(next)}>
+      <Tabs value={tab} onValueChange={(next) => void switchTab(next)} className="gap-4">
         <TabsList className="settings-tabs" aria-label="Telegram 套件分类">
           <TabsTrigger value="overview">概览</TabsTrigger>
           <TabsTrigger value="config">配置</TabsTrigger>
@@ -802,6 +792,6 @@ export function TelegramSuite() {
           </TabsContent>
         ))}
       </Tabs>
-    </>
+    </PageLayout>
   )
 }

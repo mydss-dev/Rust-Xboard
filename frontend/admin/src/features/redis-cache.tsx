@@ -114,7 +114,7 @@ export function RedisCacheSettings({ formBusy }: { formBusy: boolean }) {
         {status.isError ? <ErrorBox error={status.error} retry={() => void review()} /> : null}
         {data && (
           <>
-            <div className="flex min-h-10 items-center justify-between gap-3">
+            <div className="field-switch">
               <div className="min-w-0">
                 <label htmlFor="redis-cache-switch" className="text-sm font-medium">
                   启用 Redis 缓存
@@ -133,7 +133,7 @@ export function RedisCacheSettings({ formBusy }: { formBusy: boolean }) {
                 onCheckedChange={(enabled) => void change({ enabled })}
               />
             </div>
-            <div className="flex min-h-10 items-center justify-between gap-3 border-t pt-3">
+            <div className="field-switch">
               <div className="min-w-0 flex flex-wrap items-center gap-2">
                 <label htmlFor="redis-cluster-switch" className="text-sm font-medium">
                   Redis Cluster

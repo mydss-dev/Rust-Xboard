@@ -34,6 +34,40 @@ def check_subscribe_security(admin):
             admin.goto("/fixture/subscribe-guard")
         assert logs.value.ok
         expect(admin.get_by_role("heading", name="订阅防共享", exact=True)).to_be_visible()
+        # Verify the actual shared page controls at desktop and phone widths.
+        previous_viewport = admin.viewport_size
+        admin.set_viewport_size({"width": 1920, "height": 911})
+        expect(admin.locator(".metric")).to_have_count(5)
+        tabs = admin.get_by_role("tablist", name="防共享分类")
+        expect(tabs).to_be_visible()
+        metrics = [node.bounding_box() for node in admin.locator(".metric").all()]
+        assert tabs.bounding_box()["y"] - max(box["y"] + box["height"] for box in metrics) >= 12
+        toolbar = admin.locator(".toolbar")
+        controls = [
+            toolbar.get_by_role("textbox", name="关键词"),
+            toolbar.get_by_role("combobox", name="状态", exact=True),
+            toolbar.get_by_role("button", name="开始日期：开始日期", exact=True),
+            toolbar.get_by_role("button", name="结束日期：结束日期", exact=True),
+            toolbar.get_by_label("保留天数", exact=True),
+            toolbar.get_by_role("button", name="清理记录", exact=True),
+        ]
+        boxes = [control.bounding_box() for control in controls]
+        assert max(box["height"] for box in boxes) - min(box["height"] for box in boxes) <= 1
+        assert max(box["y"] for box in boxes) - min(box["y"] for box in boxes) <= 1
+        controls[2].click()
+        picker = admin.get_by_role("dialog", name="开始日期", exact=True)
+        picker.get_by_label("日期", exact=True).fill("2000-01-01")
+        with _api(admin, "guard/logs") as date_filtered:
+            picker.get_by_role("button", name="确定", exact=True).click()
+        assert date_filtered.value.ok and "start_ts" in date_filtered.value.request.post_data_json
+        admin.get_by_role("button", name="开始日期：2000-01-01", exact=True).click()
+        picker.get_by_role("button", name="清除", exact=True).click()
+        expect(controls[2]).to_be_visible()
+        admin.set_viewport_size({"width": 390, "height": 844})
+        toolbar.get_by_role("button", name="筛选", exact=True).click()
+        expect(controls[2]).to_be_visible()
+        assert admin.evaluate("document.documentElement.scrollWidth - innerWidth") <= 1
+        admin.set_viewport_size(previous_viewport or {"width": 1280, "height": 720})
         admin.get_by_role("textbox", name="关键词").fill(FIXTURE_EMAIL)
         row = admin.locator("tbody tr").filter(has_text=FIXTURE_EMAIL).first
         expect(row).to_be_visible()

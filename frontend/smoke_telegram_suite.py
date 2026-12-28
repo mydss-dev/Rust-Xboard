@@ -78,7 +78,12 @@ def check_telegram_suite(admin):
     admin.get_by_role('button',name='清理记录',exact=True).click()
     clean=admin.get_by_role('dialog',name='清理报表记录')
     clean.get_by_label('保留范围').select_option('custom')
-    clean.get_by_label('清理时间').fill('1970-01-03T00:00')
+    clean.get_by_role('button',name='清理时间：选择日期和时间',exact=True).click()
+    picker=admin.get_by_role('dialog',name='清理时间',exact=True)
+    picker.get_by_label('日期',exact=True).fill('1970-01-03')
+    picker.get_by_label('本地时间',exact=True).fill('00:00')
+    picker.get_by_role('button',name='确定',exact=True).click()
+    expect(clean.get_by_role('button',name='清理时间：1970-01-03 00:00',exact=True)).to_be_visible()
     with request('cleanup','POST') as matching:
         clean.get_by_role('button',name='预览',exact=True).click()
     assert matching.value.ok and matching.value.json()['data']=={'matched':1,'deleted':0}

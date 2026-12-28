@@ -31,6 +31,8 @@ import {
   FileCode,
   ScrollText,
   ShieldAlert,
+  ShieldHalf,
+  NotebookText,
   ShieldCheck,
   Send,
   Ban,
@@ -55,8 +57,6 @@ export const navigation: NavigationSection[] = [
     items: [
       ['/users', '用户管理', UserRound],
       ['/tickets', '工单管理', Ticket],
-      ['/subscribe-guard', '订阅防共享', ShieldAlert],
-      ['/subscribe-risk', '订阅风控', ShieldCheck],
     ],
   },
   {
@@ -99,6 +99,16 @@ export const navigation: NavigationSection[] = [
     ],
   },
   {
+    id: 'security',
+    label: '安全风控',
+    icon: ShieldHalf,
+    items: [
+      ['/subscribe-guard', '订阅防共享', ShieldAlert],
+      ['/subscribe-risk', '订阅风控', ShieldCheck],
+      ['/ip-ban', 'IP 封禁', Ban],
+    ],
+  },
+  {
     id: 'content',
     label: '内容管理',
     icon: LibraryBig,
@@ -128,17 +138,21 @@ export const navigation: NavigationSection[] = [
     ],
   },
   {
-    id: 'operations',
-    label: '数据运维',
-    icon: Wrench,
+    id: 'logs',
+    label: '日志管理',
+    icon: NotebookText,
     items: [
-      ['/system', '运行状态', Activity],
       ['/audit', '审计日志', ScrollText],
       ['/job-logs', '任务日志', ListChecks],
       ['/login-logs', '登录日志', LogIn],
       ['/mail-logs', '邮件日志', MailCheck],
-      ['/ip-ban', 'IP 封禁', Ban],
     ],
+  },
+  {
+    id: 'operations',
+    label: '数据运维',
+    icon: Wrench,
+    items: [['/system', '运行状态', Activity]],
   },
 ]
 export const navigationAliases: Record<string, string[]> = {
