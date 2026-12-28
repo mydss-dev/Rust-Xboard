@@ -124,7 +124,7 @@ function Overview() {
         <Loading />
       ) : (
         q.data && (
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 [&_.metric]:min-w-0 [&_.metric]:p-3 [&_.metric_strong]:mt-2 [&_.metric_strong]:text-xl sm:[&_.metric]:p-4 sm:[&_.metric_strong]:text-2xl">
+          <div className="parity-metric-grid grid grid-cols-2 gap-3 lg:gap-4 lg:grid-cols-4">
             {[
               ['绑定用户', q.data.bound_users],
               ['今日签到', q.data.checkins_today],

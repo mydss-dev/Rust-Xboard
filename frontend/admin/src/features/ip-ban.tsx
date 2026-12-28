@@ -52,15 +52,17 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
         <h2 className="text-sm font-semibold">IP 防爆破策略</h2>
       </div>
       <div className="settings-fields">
-        <label className="field-switch">
-          启用 IP 防爆破
-          <Switch
-            aria-label="启用 IP 防爆破"
-            checked={draft.ip_ban_enable === true}
-            disabled={operation.busy}
-            onCheckedChange={(v) => change('ip_ban_enable', v)}
-          />
-        </label>
+        <div className="settings-paired-switch">
+          <label className="field-switch w-full">
+            启用 IP 防爆破
+            <Switch
+              aria-label="启用 IP 防爆破"
+              checked={draft.ip_ban_enable === true}
+              disabled={operation.busy}
+              onCheckedChange={(v) => change('ip_ban_enable', v)}
+            />
+          </label>
+        </div>
         {policyNumbers.map(([key, label, max]) => (
           <div className="field" key={key}>
             <label htmlFor={key}>{label} *</label>

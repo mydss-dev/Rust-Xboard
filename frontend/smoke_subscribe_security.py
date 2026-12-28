@@ -112,6 +112,12 @@ def check_subscribe_security(admin):
         assert risk_config.value.ok
         risk_data = risk_config.value.json()["data"]
         expect(admin.get_by_label("独立 IP 上限", exact=True)).to_have_value(str(risk_data["max_unique_ips"]))
+        admin.set_viewport_size({"width": 1920, "height": 911})
+        switch_box = admin.get_by_role("switch", name="启用 IP 限制", exact=True).locator("..").bounding_box()
+        input_box = admin.get_by_label("独立 IP 上限", exact=True).bounding_box()
+        assert abs(switch_box["y"] - input_box["y"]) <= 1, (switch_box, input_box)
+        assert abs(switch_box["height"] - input_box["height"]) <= 1, (switch_box, input_box)
+        admin.set_viewport_size(previous_viewport or {"width": 1280, "height": 720})
         expect(admin.get_by_role("button", name="保存配置", exact=True)).to_be_disabled()
 
         admin.get_by_role("tab", name="阅后即焚", exact=True).click()

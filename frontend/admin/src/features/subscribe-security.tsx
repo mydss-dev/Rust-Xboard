@@ -32,6 +32,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { date, text } from '@/domain/format'
+import { settingsPairedSwitches } from '@/domain/settings-layout'
 import {
   dashboardLabels,
   securityDashboard,
@@ -203,7 +204,7 @@ function SecurityPage({ area }: { area: SecurityArea }) {
         ) : (
           <div
             className={
-              'grid grid-cols-2 gap-3 [&_.metric]:min-w-0 [&_.metric]:p-3 [&_.metric_strong]:mt-2 [&_.metric_strong]:text-xl sm:[&_.metric]:p-4 sm:[&_.metric_strong]:text-2xl ' +
+              'parity-metric-grid grid grid-cols-2 gap-3 lg:gap-4 ' +
               (area === 'guard' ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4')
             }
           >
@@ -670,68 +671,86 @@ function SecurityConfig({ area }: { area: SecurityArea }) {
   }
   return (
     <section className="settings-panel">
-      {configGroups[area].map((group) => (
-        <section key={group.title} className="settings-section">
-          <div className="settings-section-heading">
-            <h2 className="text-sm font-semibold">{group.title}</h2>
-          </div>
-          <div className="settings-fields">
-            {group.fields.map((f) => (
-              <div key={f.key} className={f.type === 'textarea' ? 'field col-span-full' : 'field'}>
-                {f.type === 'boolean' ? (
-                  <div className="field-switch">
-                    <Label htmlFor={f.key}>{f.label}</Label>
-                    <Switch
-                      id={f.key}
-                      checked={values[f.key] === true}
-                      disabled={action.busy}
-                      onCheckedChange={(v) => change(f.key, v)}
-                    />
-                  </div>
-                ) : (
-                  <>
-                    <Label htmlFor={f.key}>{f.label}</Label>
-                    {f.type === 'select' ? (
-                      <select
+      {configGroups[area].map((group) => {
+        const paired = settingsPairedSwitches(
+          group.fields.map((f) => ({
+            key: f.key,
+            fullWidth: f.type === 'textarea',
+            toggle: f.type === 'boolean',
+          })),
+        )
+        return (
+          <section key={group.title} className="settings-section">
+            <div className="settings-section-heading">
+              <h2 className="text-sm font-semibold">{group.title}</h2>
+            </div>
+            <div className="settings-fields">
+              {group.fields.map((f) => (
+                <div
+                  key={f.key}
+                  className={
+                    f.type === 'textarea'
+                      ? 'field col-span-full'
+                      : paired.has(f.key)
+                        ? 'field settings-paired-switch'
+                        : 'field'
+                  }
+                >
+                  {f.type === 'boolean' ? (
+                    <div className="field-switch w-full">
+                      <Label htmlFor={f.key}>{f.label}</Label>
+                      <Switch
                         id={f.key}
-                        className="native-select w-full"
-                        value={String(values[f.key])}
+                        checked={values[f.key] === true}
                         disabled={action.busy}
-                        onChange={(e) => change(f.key, e.target.value)}
-                      >
-                        {f.options?.map(([k, v]) => (
-                          <option key={k} value={k}>
-                            {v}
-                          </option>
-                        ))}
-                      </select>
-                    ) : f.type === 'textarea' ? (
-                      <Textarea
-                        id={f.key}
-                        rows={4}
-                        value={String(values[f.key])}
-                        placeholder={f.placeholder}
-                        disabled={action.busy}
-                        onChange={(e) => change(f.key, e.target.value)}
+                        onCheckedChange={(v) => change(f.key, v)}
                       />
-                    ) : (
-                      <Input
-                        id={f.key}
-                        type={f.type}
-                        min={f.min}
-                        max={f.max}
-                        value={String(values[f.key])}
-                        disabled={action.busy}
-                        onChange={(e) => change(f.key, e.target.value)}
-                      />
-                    )}
-                  </>
-                )}
-              </div>
-            ))}
-          </div>
-        </section>
-      ))}
+                    </div>
+                  ) : (
+                    <>
+                      <Label htmlFor={f.key}>{f.label}</Label>
+                      {f.type === 'select' ? (
+                        <select
+                          id={f.key}
+                          className="native-select w-full"
+                          value={String(values[f.key])}
+                          disabled={action.busy}
+                          onChange={(e) => change(f.key, e.target.value)}
+                        >
+                          {f.options?.map(([k, v]) => (
+                            <option key={k} value={k}>
+                              {v}
+                            </option>
+                          ))}
+                        </select>
+                      ) : f.type === 'textarea' ? (
+                        <Textarea
+                          id={f.key}
+                          rows={4}
+                          value={String(values[f.key])}
+                          placeholder={f.placeholder}
+                          disabled={action.busy}
+                          onChange={(e) => change(f.key, e.target.value)}
+                        />
+                      ) : (
+                        <Input
+                          id={f.key}
+                          type={f.type}
+                          min={f.min}
+                          max={f.max}
+                          value={String(values[f.key])}
+                          disabled={action.busy}
+                          onChange={(e) => change(f.key, e.target.value)}
+                        />
+                      )}
+                    </>
+                  )}
+                </div>
+              ))}
+            </div>
+          </section>
+        )
+      })}
       {validation != null && <ErrorBox error={validation} />}
       {action.error != null && <ErrorBox error={action.error} />}
       <div className="mt-5 flex flex-wrap justify-end gap-2">

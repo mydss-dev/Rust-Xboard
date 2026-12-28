@@ -488,6 +488,29 @@ input[type='checkbox']:disabled {
   color: var(--muted-foreground);
   margin-top: 5px;
 }
+/* Keep compact dashboard cards aligned even when a localized label wraps. */
+.parity-metric-grid .metric {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+  min-height: 116px;
+  height: 100%;
+  padding: 14px 16px;
+}
+.parity-metric-grid .metric strong {
+  margin-top: 8px;
+  font-size: 24px;
+}
+@media (min-width: 640px) {
+  .parity-metric-grid .metric {
+    min-height: 104px;
+    padding: 16px;
+  }
+  .parity-metric-grid .metric strong {
+    font-size: 26px;
+  }
+}
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
