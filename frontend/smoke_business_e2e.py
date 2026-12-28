@@ -92,6 +92,8 @@ def create_node(admin, findings):
     admin.get_by_role("menuitem", name="编辑信息", exact=True).click()
     dlg = admin.get_by_role("dialog")
     dlg.get_by_label("连接地址", exact=False).fill("audit-node-edited.invalid")
+    dlg.get_by_label("服务端口", exact=False).fill("41003")
+    dlg.get_by_label("连接端口", exact=False).fill("41003")
     with response(admin, ADMIN + "server/manage/save", "POST") as updated:
         dlg.get_by_role("button", name="保存更改", exact=True).click()
     if verify_node_save(admin,updated.value,"node edit",findings):
@@ -107,7 +109,7 @@ def create_node(admin, findings):
     params = {**MACHINE, "node_id": record["id"], "node_type": "vless"}
     config = admin.request.get(ORIGIN + "/api/v2/server/config", params=params)
     assert config.ok, f"node config HTTP {config.status}"
-    assert int(config.json()["server_port"]) == 41001
+    assert int(config.json()["server_port"]) == 41003
     wrong = admin.request.get(ORIGIN + "/api/v2/server/config", params={**params, "token": "invalid-fixture-token"})
     assert wrong.status in (401, 403)
     print("E2E node: fixture persisted, edit/readback, show, machine discovery, config and wrong-token refusal checked; original UI save failures separately recorded", flush=True)
@@ -122,7 +124,7 @@ def copy_node(admin, node_id, findings, relay=False):
         row.get_by_role("button", name=f"节点 {NODE} 更多操作").click()
         admin.get_by_role("menuitem", name="编辑信息", exact=True).click()
         dlg=admin.get_by_role("dialog")
-        dlg.get_by_label("转发端口", exact=False).fill("41002")
+        dlg.get_by_role("spinbutton", name="转发端口", exact=True).fill("41002")
         with response(admin, ADMIN+"server/manage/save","POST") as saved:
             dlg.get_by_role("button", name="保存更改", exact=True).click()
         if verify_node_save(admin,saved.value,"node relay-port edit",findings):
