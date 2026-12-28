@@ -461,6 +461,8 @@ async fn check_web(s: &AppState) {
         // Keep all existing mTLS identity assertions intact.
         let group_id: i64 = sqlx::query_scalar("INSERT INTO v2_server_group(name) VALUES('XB browser-only group') RETURNING id")
             .fetch_one(&c.db).await.unwrap();
+        sqlx::query("INSERT INTO v2_user(email,password,uuid,token,balance) VALUES('xb-e2e-buyer@example.org',$1,$2,$3,2000)")
+            .bind(&hash).bind(Uuid::new_v4()).bind(Uuid::new_v4().simple().to_string()).execute(&c.db).await.unwrap();
         let hidden_plan: i64 = sqlx::query_scalar("INSERT INTO v2_plan(group_id,name,transfer_enable,prices,show,sell,renew,capacity_limit) VALUES($1,'XB hidden fixture',10737418240,$2,false,false,false,0) RETURNING id")
             .bind(group_id).bind(json!({"reset_traffic":500})).fetch_one(&c.db).await.unwrap();
         sqlx::query("INSERT INTO v2_plan(group_id,name,transfer_enable,prices,show,sell,renew) VALUES($1,'XB mixed fixture',10737418240,$2,true,true,true)")
