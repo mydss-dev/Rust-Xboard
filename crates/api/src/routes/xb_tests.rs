@@ -436,7 +436,9 @@ async fn check_web(s: &AppState) {
         ] {
             c.settings.set(key, value).await.unwrap();
         }
-        let group_id: i64 = sqlx::query_scalar("SELECT group_id FROM v2_plan WHERE id=9")
+        // Browser-only users must not inherit the imported relay's permission group.
+        // Keep all existing mTLS identity assertions intact.
+        let group_id: i64 = sqlx::query_scalar("INSERT INTO v2_server_group(name) VALUES('XB browser-only group') RETURNING id")
             .fetch_one(&c.db).await.unwrap();
         let hidden_plan: i64 = sqlx::query_scalar("INSERT INTO v2_plan(group_id,name,transfer_enable,prices,show,sell,renew,capacity_limit) VALUES($1,'XB hidden fixture',10737418240,$2,false,false,false,0) RETURNING id")
             .bind(group_id).bind(json!({"reset_traffic":500})).fetch_one(&c.db).await.unwrap();
