@@ -30,16 +30,41 @@ def check_subscribe_security(admin):
             writes.append(path)
     admin.on("request", on_request)
     try:
-        with _api(admin, "guard/logs") as logs:
-            admin.goto("/fixture/subscribe-guard")
-        assert logs.value.ok
-        expect(admin.get_by_role("heading", name="订阅防共享", exact=True)).to_be_visible()
-        # Verify the actual shared page controls at desktop and phone widths.
+        # Verify the initial dashboard reserves the real card layout, so the
+        # tab bar does not shift when the real statistics response arrives.
         previous_viewport = admin.viewport_size
         admin.set_viewport_size({"width": 1920, "height": 911})
-        expect(admin.locator(".metric")).to_have_count(5)
-        tabs = admin.get_by_role("tablist", name="防共享分类")
-        expect(tabs).to_be_visible()
+        dashboard_pattern = "**/api/v2/fixture/system/subscribe-guard/dashboard"
+        held = []
+        def hold_dashboard(route):
+            held.append(route)
+        admin.route(dashboard_pattern, hold_dashboard)
+        try:
+            with _api(admin, "guard/logs") as logs:
+                admin.goto("/fixture/subscribe-guard")
+            assert logs.value.ok
+            expect(admin.get_by_role("heading", name="订阅防共享", exact=True)).to_be_visible()
+            expect(admin.locator(".metric")).to_have_count(5)
+            tabs = admin.get_by_role("tablist", name="防共享分类")
+            expect(tabs).to_be_visible()
+            stats = admin.locator('[aria-label="订阅统计"]')
+            expect(stats).to_have_attribute("aria-busy", "true")
+            initial_y = tabs.bounding_box()["y"]
+            for _ in range(60):
+                if held:
+                    break
+                admin.wait_for_timeout(50)
+            assert len(held) == 1
+            with _api(admin, "guard/dashboard") as dashboard:
+                held.pop().continue_()
+            assert dashboard.value.ok
+            expect(stats).to_have_attribute("aria-busy", "false")
+            assert abs(initial_y - tabs.bounding_box()["y"]) <= 1
+        finally:
+            for route in held:
+                route.continue_()
+            admin.unroute(dashboard_pattern, hold_dashboard)
+        # Verify the actual shared page controls at desktop and phone widths.
         metrics = [node.bounding_box() for node in admin.locator(".metric").all()]
         assert tabs.bounding_box()["y"] - max(box["y"] + box["height"] for box in metrics) >= 12
         toolbar = admin.locator(".toolbar")

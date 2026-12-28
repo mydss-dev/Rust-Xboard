@@ -31,10 +31,11 @@ import {
   TableBody,
   TableCell,
 } from '@/components/ui/table'
-function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Policy) => void }) {
+function PolicyEditor({ source, onSaved }: { source?: Policy; onSaved: (value: Policy) => void }) {
   const { api } = useSession(),
     operation = useOperation()
-  const [draft, setDraft] = useState<RecordData>(source)
+  const [draft, setDraft] = useState<RecordData>(source ?? {})
+  const loading = source === undefined
   const reload = async () => {
     try {
       const fresh = await ipPolicy(api)
@@ -47,7 +48,12 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
   }
   const change = (key: string, value: unknown) => setDraft((d) => ({ ...d, [key]: value }))
   return (
-    <section className="settings-panel">
+    <section className="settings-panel" aria-busy={loading} aria-label="IP 防爆破策略">
+      {loading && (
+        <span role="status" className="sr-only">
+          正在加载 IP 防爆破策略
+        </span>
+      )}
       <div className="settings-section-heading">
         <h2 className="text-sm font-semibold">IP 防爆破策略</h2>
       </div>
@@ -55,36 +61,47 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
         <div className="settings-paired-switch">
           <label className="field-switch w-full">
             启用 IP 防爆破
-            <Switch
-              aria-label="启用 IP 防爆破"
-              checked={draft.ip_ban_enable === true}
-              disabled={operation.busy}
-              onCheckedChange={(v) => change('ip_ban_enable', v)}
-            />
+            {loading ? (
+              <span
+                aria-hidden="true"
+                className="h-[1.15rem] w-8 rounded-full bg-muted animate-pulse"
+              />
+            ) : (
+              <Switch
+                aria-label="启用 IP 防爆破"
+                checked={draft.ip_ban_enable === true}
+                disabled={operation.busy}
+                onCheckedChange={(v) => change('ip_ban_enable', v)}
+              />
+            )}
           </label>
         </div>
         {policyNumbers.map(([key, label, max]) => (
           <div className="field" key={key}>
-            <label htmlFor={key}>{label} *</label>
+            <label htmlFor={loading ? undefined : key}>{label} *</label>
             <Input
-              id={key}
+              id={loading ? undefined : key}
               type="number"
               min={1}
               max={max}
-              value={String(draft[key])}
-              disabled={operation.busy}
+              value={String(draft[key] ?? '')}
+              disabled={loading || operation.busy}
+              aria-hidden={loading}
+              className={loading ? 'animate-pulse bg-muted' : undefined}
               onChange={(e) => change(key, e.target.value)}
             />
           </div>
         ))}
         <div className="field col-span-full">
-          <label htmlFor="ip-ban-whitelist">白名单</label>
+          <label htmlFor={loading ? undefined : 'ip-ban-whitelist'}>白名单</label>
           <Textarea
             rows={3}
-            id="ip-ban-whitelist"
-            placeholder={'203.0.113.7\n198.51.100.0/24'}
-            value={String(draft.ip_ban_whitelist)}
-            disabled={operation.busy}
+            id={loading ? undefined : 'ip-ban-whitelist'}
+            placeholder={loading ? '' : '203.0.113.7\n198.51.100.0/24'}
+            value={String(draft.ip_ban_whitelist ?? '')}
+            disabled={loading || operation.busy}
+            aria-hidden={loading}
+            className={'h-20 field-sizing-fixed' + (loading ? ' animate-pulse bg-muted' : '')}
             onChange={(e) => change('ip_ban_whitelist', e.target.value)}
           />
         </div>
@@ -98,9 +115,13 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
         )}
         <Button
           disabled={
-            operation.busy || operation.reviewRequired || canonical(draft) === canonical(source)
+            loading ||
+            operation.busy ||
+            operation.reviewRequired ||
+            canonical(draft) === canonical(source)
           }
-          onClick={() =>
+          onClick={() => {
+            if (!source) return
             void operation.run(
               () => saveIpPolicy(api, source, draft),
               (saved) => {
@@ -109,7 +130,7 @@ function PolicyEditor({ source, onSaved }: { source: Policy; onSaved: (value: Po
                 toast.success('IP 防爆破策略已保存')
               },
             )
-          }
+          }}
         >
           保存策略
         </Button>
@@ -185,13 +206,11 @@ export function IpBan() {
           />
         }
       />
-      {policy.isPending ? (
-        <Loading />
-      ) : policy.isError ? (
+      {policy.isError ? (
         <ErrorBox error={policy.error} retry={() => void policy.refetch()} />
       ) : (
         <PolicyEditor
-          key={canonical(policy.data)}
+          key={policy.isPending ? 'pending' : canonical(policy.data)}
           source={policy.data}
           onSaved={(value) => cache.setQueryData(['ip-ban-policy'], value)}
         />

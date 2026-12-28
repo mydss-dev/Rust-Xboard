@@ -197,19 +197,19 @@ function SecurityPage({ area }: { area: SecurityArea }) {
   return (
     <PageLayout title={area === 'guard' ? '订阅防共享' : '订阅风控'} description="">
       <div className="mb-4">
-        {q.isPending ? (
-          <Loading />
-        ) : q.isError ? (
+        {q.isError ? (
           <ErrorBox error={q.error} retry={() => void q.refetch()} />
         ) : (
           <div
+            aria-busy={q.isPending}
+            aria-label="订阅统计"
             className={
               'parity-metric-grid grid grid-cols-2 gap-3 lg:gap-4 ' +
               (area === 'guard' ? 'lg:grid-cols-3 xl:grid-cols-5' : 'lg:grid-cols-4')
             }
           >
             {Object.entries(dashboardLabels[area]).map(([key, label]) => (
-              <StatCard key={key} label={label} value={text(q.data[key])} />
+              <StatCard key={key} label={label} value={q.isPending ? '—' : text(q.data[key])} />
             ))}
           </div>
         )}

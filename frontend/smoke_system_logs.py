@@ -16,7 +16,41 @@ def check_system_logs(admin):
             and r.request.method == method
         )
 
-    admin.goto("/fixture/ip-ban")
+    # Hold the real config request (without replacing its response) to compare the
+    # policy form layout before and after loading, at both viewport sizes.
+    previous_viewport = admin.viewport_size
+    for viewport in ({"width": 1920, "height": 911}, {"width": 390, "height": 844}):
+        admin.set_viewport_size(viewport)
+        held = []
+        config_pattern = "**/api/v2/fixture/config/fetch"
+        def hold_config(route):
+            held.append(route)
+        admin.route(config_pattern, hold_config)
+        try:
+            admin.goto("/fixture/ip-ban")
+            policy = admin.get_by_role("region", name="IP 防爆破策略", exact=True)
+            expect(policy).to_have_attribute("aria-busy", "true")
+            ban_heading = admin.get_by_role("heading", name="封禁列表", exact=True)
+            expect(ban_heading).to_be_visible()
+            expect(admin.get_by_role("button", name="保存策略", exact=True)).to_be_disabled()
+            for _ in range(60):
+                if held:
+                    break
+                admin.wait_for_timeout(50)
+            assert len(held) == 1
+            before = ban_heading.bounding_box()["y"]
+            with admin.expect_response(lambda r: urlsplit(r.url).path == "/api/v2/fixture/config/fetch") as config:
+                held.pop().continue_()
+            assert config.value.ok
+            expect(policy).to_have_attribute("aria-busy", "false")
+            expect(admin.locator("#ip_ban_minutes")).to_be_visible()
+            after = ban_heading.bounding_box()["y"]
+            assert abs(before - after) <= 1, (viewport, before, after)
+        finally:
+            for route in held:
+                route.continue_()
+            admin.unroute(config_pattern, hold_config)
+    admin.set_viewport_size(previous_viewport or {"width": 1280, "height": 720})
     duration = admin.locator("#ip_ban_minutes")
     expect(duration).to_be_visible()
     original = int(duration.input_value())

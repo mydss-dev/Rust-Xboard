@@ -325,6 +325,7 @@ function SettingsForm({
                 </TabsTrigger>
               )
             })}
+            <TabsTrigger value="redis-cache">缓存</TabsTrigger>
           </TabsList>
           {groups.map(([group, values]) => {
             const entries = Object.entries(values).filter(
@@ -404,42 +405,51 @@ function SettingsForm({
               </TabsContent>
             )
           })}
+          <TabsContent
+            value="redis-cache"
+            forceMount
+            className={activeGroup === 'redis-cache' ? undefined : 'hidden'}
+          >
+            <RedisCacheSettings formBusy={busy} />
+          </TabsContent>
         </Tabs>
         {!nodeAction && <OperationFeedback operation={operation} />}
-        <div className="sticky-save">
-          <FormActions
-            auxiliary={
-              (currentDirty || hiddenCount > 0) && (
-                <span className="text-sm text-muted-foreground">
-                  {currentDirty && `${savableCount} 项未保存`}
-                  {hiddenCount > 0 &&
-                    `${currentDirty ? '，' : ''}${hiddenCount} 项已收起，不会提交`}
-                </span>
-              )
-            }
-          >
-            <Button
-              type="button"
-              variant="outline"
-              disabled={(!currentDirty && !hiddenCount) || busy || operation.reviewRequired}
-              onClick={() => {
-                setChanges((previous) =>
-                  Object.fromEntries(
-                    Object.entries(previous).filter(([key]) => !Object.hasOwn(groupChanges, key)),
-                  ),
+        {activeGroup !== 'redis-cache' && (
+          <div className="sticky-save">
+            <FormActions
+              auxiliary={
+                (currentDirty || hiddenCount > 0) && (
+                  <span className="text-sm text-muted-foreground">
+                    {currentDirty && `${savableCount} 项未保存`}
+                    {hiddenCount > 0 &&
+                      `${currentDirty ? '，' : ''}${hiddenCount} 项已收起，不会提交`}
+                  </span>
                 )
-              }}
+              }
             >
-              取消更改
-            </Button>
-            <Button
-              type="submit"
-              disabled={!currentDirty || busy || operation.reviewRequired || trialBlocked}
-            >
-              {busy ? '保存中…' : '保存当前分类'}
-            </Button>
-          </FormActions>
-        </div>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={(!currentDirty && !hiddenCount) || busy || operation.reviewRequired}
+                onClick={() => {
+                  setChanges((previous) =>
+                    Object.fromEntries(
+                      Object.entries(previous).filter(([key]) => !Object.hasOwn(groupChanges, key)),
+                    ),
+                  )
+                }}
+              >
+                取消更改
+              </Button>
+              <Button
+                type="submit"
+                disabled={!currentDirty || busy || operation.reviewRequired || trialBlocked}
+              >
+                {busy ? '保存中…' : '保存当前分类'}
+              </Button>
+            </FormActions>
+          </div>
+        )}
       </form>
       {nodeAction && (
         <EditorDialog
@@ -562,7 +572,6 @@ export function Settings() {
           ) : null
         }
       />
-      <RedisCacheSettings formBusy={saving} />
       {loading ? (
         <Loading />
       ) : error ? (

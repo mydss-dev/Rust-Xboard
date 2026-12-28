@@ -157,7 +157,12 @@ export function RedisCacheSettings({ formBusy }: { formBusy: boolean }) {
           reviewHint="切换结果尚未核对，请重新查询 Redis 状态后再操作。"
         />
         {operation.reviewRequired && (
-          <Button variant="outline" disabled={status.isFetching} onClick={() => void review()}>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={status.isFetching}
+            onClick={() => void review()}
+          >
             重新查询状态
           </Button>
         )}
