@@ -69,7 +69,7 @@ def open_create(admin, proto, display, name, host, port, public):
 def edit_protocol(dlg, proto, ver):
     # Change a real protocol setting through the visible form, not by overwriting DB JSON.
     if proto == "shadowsocks":
-        select(dlg, "加密方式", "aes-256-gcm")
+        dlg.get_by_label("加密方式", exact=False).select_option("aes-256-gcm")
     elif proto == "vless":
         select(dlg, "安全层", 2)
         dlg.get_by_label("伪装域名", exact=True).fill("reality.fixture.invalid")
@@ -246,7 +246,7 @@ def check_case(admin, token, buyer_uuid, index, proto, display, ver):
             # A plugin is exposed by the UI and rendered in the client, while
             # the deployed sing-box node builder explicitly ignores it.
             stage="SS plugin export"
-            admin.request.post(ORIGIN+ADMIN+"server/manage/batchDelete",data={"ids":[c["id"]]},headers=auth(admin))
+            assert admin.request.post(ORIGIN+ADMIN+"server/manage/batchDelete",data={"ids":[c["id"]]},headers=auth(admin)).ok
             admin.reload()
             row(admin,name).get_by_role("button",name=f"节点 {name} 更多操作").click()
             admin.get_by_role("menuitem",name="编辑信息",exact=True).click()
