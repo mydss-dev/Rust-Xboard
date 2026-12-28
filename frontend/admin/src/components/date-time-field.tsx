@@ -122,12 +122,13 @@ export function DateTimeField({
                 placeholder="YYYY-MM-DD"
                 value={day}
                 onChange={(event) => {
-                  setDay(event.target.value)
+                  const next = event.target.value
+                  setDay(next)
                   setError('')
-                }}
-                onBlur={() => {
-                  if (validDay(day) && day.slice(0, 7) !== calendarDay.slice(0, 7))
-                    setCalendarDay(day)
+                  // Move the calendar before the user presses a footer button.
+                  // Changing month on blur can shift the button between pointer down and up.
+                  if (validDay(next) && next.slice(0, 7) !== calendarDay.slice(0, 7))
+                    setCalendarDay(next)
                 }}
               />
             </label>
