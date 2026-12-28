@@ -1,6 +1,7 @@
 """Read the real UI/API contracts on an isolated PG fixture; no live nodes or payments."""
 import os
 import re
+import time
 from playwright.sync_api import expect, TimeoutError as PlaywrightTimeout
 from smoke_business_e2e import ADMIN, ORIGIN, MACHINE, BUYER, auth, nodes, response, data, verify_node_save
 
@@ -132,8 +133,20 @@ def check_subscription(admin, token, proto, ver, host, port, edited):
     # Naive is intentionally absent from the Rust supported-client whitelist;
     # record this as a coverage boundary, not a generic test failure.
     client = "mihomo" if proto == "mieru" else "sing-box"
-    r = admin.request.get(ORIGIN+"/api/v1/client/subscribe", params={"token":token,"flag":client}, headers={"User-Agent":"FixtureClient"})
-    assert r.ok, f"subscription HTTP {r.status}"
+    def fetch():
+        r=admin.request.get(ORIGIN+"/api/v1/client/subscribe",params={"token":token,"flag":client},headers={"User-Agent":"FixtureClient"})
+        assert r.ok, f"subscription HTTP {r.status}"
+        return r
+    r=fetch()
+    # The real Rust ClientService has a documented 5s group-node snapshot.
+    # Record the immediate stale result, then verify after that exact TTL.
+    def matching(resp):
+        if proto=="mieru": return host in resp.text()
+        return any(o.get("server")==host and o.get("server_port")==port for o in resp.json()["outbounds"])
+    if proto!="naive" and not matching(r):
+        print("PROTO CACHE",proto,ver,"edited",edited,"immediate subscription not current; retry after 5s TTL",flush=True)
+        time.sleep(5.3)
+        r=fetch()
     if proto=="naive":
         assert host not in r.text()
         return "not provided by sing-box; no current Rust client whitelist supports Naive"
@@ -146,6 +159,12 @@ def check_subscription(admin, token, proto, ver, host, port, edited):
     expected="hysteria2" if proto=="hysteria" and ver==2 else proto
     assert o["type"]==expected, f"outbound type {o['type']} != {expected}"
     assert o["server_port"]==port, f"public port {o['server_port']} != {port}"
+    if proto=="tuic":
+        if ver==4:
+            assert o.get("token") and not o.get("uuid")
+            print("PROTO EVIDENCE TUIC 4 export uses token (no UUID); deployed Go core TUIC wire version is 5",flush=True)
+        else:
+            assert o.get("uuid") and o.get("password")
     if edited:
         if proto=="shadowsocks": assert o["method"]=="aes-256-gcm"
         elif proto=="vless": assert o["tls"]["reality"]["enabled"] and o["tls"]["server_name"]=="reality.fixture.invalid"
@@ -223,6 +242,28 @@ def check_case(admin, token, buyer_uuid, index, proto, display, ver):
         assert c["protocol_settings"]==n["protocol_settings"]
         m=admin.request.post(ORIGIN+"/api/v2/server/machine/nodes",data=MACHINE)
         assert m.ok and all(x["id"]!=c["id"] for x in m.json()["nodes"])
+        if proto=="shadowsocks":
+            # A plugin is exposed by the UI and rendered in the client, while
+            # the deployed sing-box node builder explicitly ignores it.
+            stage="SS plugin export"
+            admin.request.post(ORIGIN+ADMIN+"server/manage/batchDelete",data={"ids":[c["id"]]},headers=auth(admin))
+            admin.reload()
+            row(admin,name).get_by_role("button",name=f"节点 {name} 更多操作").click()
+            admin.get_by_role("menuitem",name="编辑信息",exact=True).click()
+            dlg=admin.get_by_role("dialog")
+            dlg.get_by_role("tab",name="协议配置").click()
+            select(dlg,"插件","obfs")
+            dlg.get_by_label("插件参数",exact=True).fill("obfs=http;obfs-host=fixture.invalid")
+            save(admin,dlg,dl_port,"SS plugin edit",False)
+            n=record(admin,name)
+            cfg=check_downlink(admin,n,proto,dl_port,ver,True,buyer_uuid)
+            assert cfg["plugin"]=="obfs" and cfg["plugin_opts"]=="obfs=http;obfs-host=fixture.invalid"
+            time.sleep(5.3)
+            sub=admin.request.get(ORIGIN+"/api/v1/client/subscribe",params={"token":token,"flag":"sing-box"},headers={"User-Agent":"FixtureClient"})
+            assert sub.ok
+            out=next(o for o in sub.json()["outbounds"] if o.get("server")==host)
+            assert out["plugin"]=="obfs" and out["plugin_opts"]=="obfs=http;obfs-host=fixture.invalid"
+            print("PROTO EVIDENCE SS plugin emitted to client and node config; deployed local node builder ignores plugin",flush=True)
         print("PROTO PASS",key,"create/edit/downlink/subscription/copy",diag,flush=True)
         return None
     except Exception as exc:
@@ -265,9 +306,11 @@ def invalid_public_port(admin, token):
         expect(r).to_have_count(1)
         with response(admin,ADMIN+"server/manage/batchUpdate","POST") as shown: r.get_by_role("switch").click()
         assert shown.value.ok
+        time.sleep(5.3)
         sub=admin.request.get(ORIGIN+"/api/v1/client/subscribe",params={"token":token,"flag":"sing-box"},headers={"User-Agent":"FixtureClient"})
         assert sub.ok
         out=next((o for o in sub.json()["outbounds"] if o.get("server")==host),None)
+        assert out is not None, "invalid port node missing after expiration"
         print("PROTO BUG invalid public port saved",observed,"subscription_port",out.get("server_port") if out else None,flush=True)
         return "invalid public port accepted"
     finally:
