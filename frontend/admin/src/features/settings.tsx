@@ -36,6 +36,7 @@ import { MailTestDialog } from '@/features/mail-test'
 import { TelegramWebhookDialog } from '@/features/telegram-webhook'
 import { FormActions } from '@/components/form-actions'
 import { useQuery } from '@tanstack/react-query'
+import { RedisCacheSettings } from '@/features/redis-cache'
 
 const examples: Record<string, string> = {
   logo: 'https://example.com/logo.svg',
@@ -561,6 +562,7 @@ export function Settings() {
           ) : null
         }
       />
+      <RedisCacheSettings formBusy={saving} />
       {loading ? (
         <Loading />
       ) : error ? (
