@@ -44,9 +44,21 @@ pub fn user_is_subscription_available(user: &User, now: DateTime<Utc>) -> bool {
         && user.expired_at.is_none_or(|exp| exp > now)
 }
 
+/// Capacity is occupied until expiry even when the traffic allowance is exhausted.
+pub(super) fn holds_plan_slot(user: &User, plan_id: i64, now: DateTime<Utc>) -> bool {
+    user.plan_id == Some(plan_id) && user.expired_at.is_none_or(|end| end > now)
+}
+
+pub(super) fn validate_traffic_reset(user: &User, plan_id: i64, now: DateTime<Utc>) -> AppResult<()> {
+    if user.banned || user.transfer_enable <= 0 || !holds_plan_slot(user, plan_id, now) {
+        return Err(AppError::business(400, 400, "Subscription has expired or no active subscription, unable to purchase Data Reset Package"));
+    }
+    Ok(())
+}
+
 /// Aligns with `PlanService::isPlanAvailableForUser`.
 pub fn is_plan_available_for_user(plan: &Plan, user: &User, active_user_count: i64) -> bool {
-    if user.plan_id == Some(plan.id) {
+    if holds_plan_slot(user, plan.id, Utc::now()) {
         return plan.renew;
     }
     plan.show && plan.sell && plan_has_capacity(plan, active_user_count)
@@ -94,25 +106,11 @@ pub fn validate_plan_purchase(
     }
 
     if period == PlanPeriod::ResetTraffic {
-        // A reset pack is bought precisely when traffic is exhausted, so
-        // remaining traffic must NOT gate it (user_is_subscription_available
-        // requires remaining > 0 and rejected every depleted user with
-        // 400). Require only: not banned, a real quota, not expired, and
-        // the reset pack belongs to the user's current plan.
-        let reset_eligible = !user.banned
-            && user.transfer_enable > 0
-            && user.expired_at.is_none_or(|exp| exp > now);
-        if !reset_eligible || user.plan_id != Some(plan.id) {
-            return Err(AppError::business(
-                400,
-                400,
-                "Subscription has expired or no active subscription, unable to purchase Data Reset Package",
-            ));
-        }
+        validate_traffic_reset(user, plan.id, now)?;
         return Ok((period, price));
     }
 
-    let is_same_plan = user.plan_id == Some(plan.id);
+    let is_same_plan = holds_plan_slot(user, plan.id, now);
     if !is_same_plan && !plan_has_capacity(plan, active_user_count) {
         return Err(AppError::business(400, 400, "Current product is sold out"));
     }
@@ -196,7 +194,7 @@ impl PlanStore for PgPlanStore {
                         SELECT COUNT(*)::bigint
                         FROM v2_user
                         WHERE plan_id = $1
-                          AND (expired_at IS NULL OR expired_at >= NOW())
+                          AND (expired_at IS NULL OR expired_at > NOW())
                     ) + (
                         SELECT COUNT(DISTINCT o.user_id)::bigint
                         FROM v2_order o
@@ -206,7 +204,7 @@ impl PlanStore for PgPlanStore {
                               SELECT 1 FROM v2_user u
                               WHERE u.id = o.user_id
                                 AND u.plan_id = $1
-                                AND (u.expired_at IS NULL OR u.expired_at >= NOW())
+                                AND (u.expired_at IS NULL OR u.expired_at > NOW())
                           )
                     )
                 )::bigint
@@ -242,7 +240,7 @@ impl PlanStore for PgPlanStore {
                     SELECT plan_id, COUNT(*)::bigint AS cnt
                     FROM v2_user
                     WHERE plan_id IS NOT NULL
-                      AND (expired_at IS NULL OR expired_at >= NOW())
+                      AND (expired_at IS NULL OR expired_at > NOW())
                     GROUP BY plan_id
                 ),
                 reserved AS (
@@ -253,7 +251,7 @@ impl PlanStore for PgPlanStore {
                           SELECT 1 FROM v2_user u
                           WHERE u.id = o.user_id
                             AND u.plan_id = o.plan_id
-                            AND (u.expired_at IS NULL OR u.expired_at >= NOW())
+                            AND (u.expired_at IS NULL OR u.expired_at > NOW())
                       )
                     GROUP BY o.plan_id
                 )

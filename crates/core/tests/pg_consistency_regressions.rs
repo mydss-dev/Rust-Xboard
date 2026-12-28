@@ -108,6 +108,7 @@ async fn apply_all_migrations(pool: &sqlx::PgPool) {
         M11_PLAN_FORCE_UPDATE,
         include_str!("../../../migrations/20261222000001_xb.sql"),
         include_str!("../../../migrations/20261222000002_listener_ports.sql"),
+        include_str!("../../../migrations/20261228000001_billing_cpu_integrity.sql"),
     ] {
         sqlx::raw_sql(sql)
             .execute(pool)

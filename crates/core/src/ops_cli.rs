@@ -4722,11 +4722,12 @@ impl OpsCliStore for PgRedisOpsCliStore {
                 let u_at = ts_or_now(lh.updated_at.or(lh.created_at));
                 sqlx::query(
                     r#"
-                    INSERT INTO v2_server_machine_load_history (id, machine_id, cpu_bps, mem_total, mem_used, disk_total, disk_used, net_in_speed, net_out_speed, recorded_at, created_at, updated_at)
-                    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+                    INSERT INTO v2_server_machine_load_history (id, machine_id, cpu_bps, cpu_units_per_percent, mem_total, mem_used, disk_total, disk_used, net_in_speed, net_out_speed, recorded_at, created_at, updated_at)
+                    VALUES ($1, $2, $3, 100, $4, $5, $6, $7, $8, $9, $10, $11, $12)
                     ON CONFLICT (id) DO UPDATE SET
                         machine_id = EXCLUDED.machine_id,
                         cpu_bps = EXCLUDED.cpu_bps,
+                        cpu_units_per_percent = EXCLUDED.cpu_units_per_percent,
                         mem_total = EXCLUDED.mem_total,
                         mem_used = EXCLUDED.mem_used,
                         disk_total = EXCLUDED.disk_total,

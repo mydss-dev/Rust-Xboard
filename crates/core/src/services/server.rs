@@ -17,8 +17,8 @@ use uuid::Uuid;
 
 use crate::error::{AppError, AppResult};
 use crate::models::{Server, ServerMachine, ServerRoute};
-use crate::redis_pool::RuntimeRedisCache;
 use crate::services::captcha::parse_decimal_to_bps;
+use crate::redis_pool::RuntimeRedisCache;
 use crate::services::device::DeviceStateService;
 use crate::services::node_registry::NodeRegistry;
 use crate::services::statistical::start_of_day_cst;
@@ -1853,10 +1853,10 @@ impl ServerNodeStore for PgRedisServerNodeStore {
             sqlx::query(
                 r#"
                 INSERT INTO v2_server_machine_load_history (
-                    machine_id, cpu_bps, mem_total, mem_used, disk_total, disk_used,
+                    machine_id, cpu_bps, cpu_units_per_percent, mem_total, mem_used, disk_total, disk_used,
                     net_in_speed, net_out_speed, recorded_at, created_at, updated_at
                 )
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW(), NOW())
+                VALUES ($1, $2, 100, $3, $4, $5, $6, $7, $8, NOW(), NOW(), NOW())
                 "#,
             )
             .bind(machine_id)
@@ -3106,7 +3106,7 @@ impl ServerNodeService {
             );
         }
 
-        let cpu_bps = parse_decimal_to_bps(&format!("{:.2}", report.cpu), 0) as i32;
+        let cpu_bps = (report.cpu * 100.0).round() as i32;
         self.store
             .save_machine_status(machine.id, &load_obj, cpu_bps, report)
             .await

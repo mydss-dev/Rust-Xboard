@@ -740,6 +740,7 @@ async fn connect_pg_schema(schema_name: &str) -> Option<sqlx::PgPool> {
         include_str!("../../../migrations/20261201000008_manual_paid_flag.sql"),
         include_str!("../../../migrations/20261206000001_payment_attempt_currency.sql"),
         include_str!("../../../migrations/20261208000011_plan_force_update.sql"),
+        include_str!("../../../migrations/20261228000001_billing_cpu_integrity.sql"),
     ] {
         sqlx::raw_sql(sql)
             .execute(&pool)

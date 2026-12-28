@@ -21,6 +21,7 @@ use crate::state::AppState;
 
 const AUTH_TIMEOUT_SECS: u64 = 10;
 const PING_INTERVAL_SECS: u64 = 55;
+const WS_LEASE_SECS: u64 = 3 * PING_INTERVAL_SECS;
 const MAX_WS_MESSAGE_BYTES: usize = 1024 * 1024; // 1 MiB (`H8`)
 const MAX_WS_FRAME_BYTES: usize = 256 * 1024; // 256 KiB (`H8`)
 const MAX_REPORTED_USERS_PER_SNAPSHOT: usize = 10_000;
@@ -246,7 +247,7 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
             );
             let _ = srv_svc
                 .store()
-                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), 86_400)
+                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), WS_LEASE_SECS)
                 .await;
             let _ = srv_svc.devices().clear_all_node_devices(*node_id).await;
 
@@ -280,7 +281,7 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
             );
             let alive_batch: Vec<(String, Value, u64)> = node_ids
                 .iter()
-                .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), 86_400))
+                .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), WS_LEASE_SECS))
                 .collect();
             let _ = srv_svc.store().set_cache_json_batch(&alive_batch).await;
             for &nid in node_ids {
@@ -363,7 +364,7 @@ async fn handle_node_socket(mut socket: WebSocket, state: AppState, initial_quer
                 if frame.event == "pong" {
                     let alive_batch: Vec<(String, Value, u64)> = node_ids
                         .iter()
-                        .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), 86_400))
+                        .map(|&nid| (format!("node_ws_alive:{nid}"), json!(true), WS_LEASE_SECS))
                         .collect();
                     let _ = srv_svc.store().set_cache_json_batch(&alive_batch).await;
                     continue;
@@ -455,7 +456,7 @@ async fn dispatch_ws_node_event(
         "pong" => {
             let _ = srv_svc
                 .store()
-                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), 86_400)
+                .set_cache_json(&format!("node_ws_alive:{node_id}"), &json!(true), WS_LEASE_SECS)
                 .await;
         }
         "node.status" => {

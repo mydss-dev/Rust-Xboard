@@ -15,7 +15,7 @@ use crate::models::{Order, Plan, PlanPeriod, Ticket, TicketMessage, User};
 use crate::redis_pool::RuntimeRedisCache;
 use crate::security::frontend_url;
 use crate::services::mail::{MailService, SendMailRequest};
-use crate::services::plan::validate_plan_purchase;
+use crate::services::plan::{holds_plan_slot, validate_plan_purchase, validate_traffic_reset};
 use crate::services::random_hex_32;
 use crate::services::telegram::TelegramTicketReplier;
 use crate::services::traffic_reset::{
@@ -411,7 +411,7 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                         SELECT COUNT(*)::bigint
                         FROM v2_user u
                         WHERE u.plan_id = $1
-                          AND (u.expired_at IS NULL OR u.expired_at >= NOW())
+                          AND (u.expired_at IS NULL OR u.expired_at > NOW())
                     ) + (
                         SELECT COUNT(DISTINCT o.user_id)::bigint
                         FROM v2_order o
@@ -421,7 +421,7 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                               SELECT 1 FROM v2_user u2
                               WHERE u2.id = o.user_id
                                 AND u2.plan_id = $1
-                                AND (u2.expired_at IS NULL OR u2.expired_at >= NOW())
+                                AND (u2.expired_at IS NULL OR u2.expired_at > NOW())
                           )
                     )
                 )::bigint
@@ -511,6 +511,11 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
             if order.status != Order::STATUS_PENDING {
                 tx.rollback().await?;
                 return Ok(None);
+            }
+            if order.order_type == Order::TYPE_RESET_TRAFFIC {
+                let user: User = sqlx::query_as("SELECT * FROM v2_user WHERE id = $1 FOR UPDATE")
+                    .bind(order.user_id).fetch_one(&mut *tx).await?;
+                validate_traffic_reset(&user, order.plan_id, paid_at)?;
             }
             if let Some(ref cb_no) = cb {
                 let duplicate_cb: bool = sqlx::query_scalar(
@@ -672,12 +677,17 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                 .await?
                 .ok_or_else(|| AppError::NotFound("用户不存在".to_string()))?;
 
-            // Re-verify plan capacity limit before activating a non-renewal / non-reset order
-            // for a user not already holding this plan.
-            if let Some(cap) = plan.capacity_limit
-                && order.order_type != Order::TYPE_RENEWAL
-                && order.order_type != Order::TYPE_RESET_TRAFFIC
-                && user.plan_id != Some(plan.id)
+            let period = PlanPeriod::parse_flexible(&order.period)
+                .ok_or_else(|| AppError::validation("Invalid plan period"))?;
+            if (period == PlanPeriod::ResetTraffic) != (order.order_type == Order::TYPE_RESET_TRAFFIC) {
+                return Err(AppError::validation("Invalid reset order type"));
+            }
+            let reserved_renewal = order.order_type == Order::TYPE_RENEWAL && user.plan_id == Some(plan.id);
+            if period == PlanPeriod::ResetTraffic {
+                validate_traffic_reset(&user, plan.id, now)?;
+            } else if let Some(cap) = plan.capacity_limit
+                && !reserved_renewal
+                && !holds_plan_slot(&user, plan.id, now)
             {
                 let active_excluding_self: i64 = sqlx::query_scalar(
                     r#"
@@ -685,7 +695,7 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                     FROM v2_user
                     WHERE plan_id = $1
                       AND id <> $2
-                      AND (expired_at IS NULL OR expired_at >= $3)
+                      AND (expired_at IS NULL OR expired_at > $3)
                     "#,
                 )
                 .bind(plan.id)
@@ -717,9 +727,7 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                 .await?;
             }
 
-            let period = PlanPeriod::parse_flexible(&order.period)
-                .ok_or_else(|| AppError::validation("无效的套餐周期"))?;
-
+            let mut period_started_at = None;
             match period {
                 PlanPeriod::Onetime => {
                     reset_user_traffic_in_tx(
@@ -764,6 +772,7 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                         crate::services::guest::plan_transfer_to_bytes(plan.transfer_enable);
                     user.plan_id = Some(plan.id);
                     user.group_id = plan.group_id;
+                    period_started_at = Some(base);
                     user.expired_at = Some(add_months_clamped(base, months));
 
                     let event_id = match order.order_type {
@@ -794,8 +803,10 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
                 }
             }
 
-            user.speed_limit = plan.speed_limit;
-            user.device_limit = plan.device_limit;
+            if period != PlanPeriod::ResetTraffic {
+                user.speed_limit = plan.speed_limit;
+                user.device_limit = plan.device_limit;
+            }
 
             let updated_user: User = sqlx::query_as(
                 r#"
@@ -834,11 +845,12 @@ impl AdminOpsStore for PgRedisAdminOpsStore {
             .await?;
 
             let completed_order: Order = sqlx::query_as(
-                "UPDATE v2_order SET status = $1, updated_at = NOW() WHERE id = $2 AND status = $3 RETURNING *",
+                "UPDATE v2_order SET status = $1, updated_at = NOW(), period_started_at = $4 WHERE id = $2 AND status = $3 RETURNING *",
             )
             .bind(Order::STATUS_COMPLETED)
             .bind(order.id)
             .bind(Order::STATUS_PROCESSING)
+            .bind(period_started_at)
             .fetch_one(&mut *tx)
             .await?;
 
@@ -1558,7 +1570,7 @@ impl AdminOpsService {
             Order::TYPE_RESET_TRAFFIC
         } else if user.plan_id.is_some() && user.plan_id != Some(plan.id) && is_active_sub {
             Order::TYPE_UPGRADE
-        } else if user.plan_id == Some(plan.id) && is_active_sub {
+        } else if holds_plan_slot(&user, plan.id, now) {
             Order::TYPE_RENEWAL
         } else {
             Order::TYPE_NEW_PURCHASE

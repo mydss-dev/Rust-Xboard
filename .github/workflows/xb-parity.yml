@@ -56,6 +56,8 @@ jobs:
           export XB_BUNDLE="$RUNNER_TEMP/xb-fixture" TICKET_UPLOADS_DIR="$RUNNER_TEMP/xb-ticket-uploads"
           python3 tools/migrate/export_mysql.py --dump tools/migrate/tests/xb_fixture.sql --out "$XB_BUNDLE"
           cargo test --locked -p xboard-api --lib xb_postgres_contracts -- --ignored --nocapture
+      - name: Upstream billing PostgreSQL regressions
+        run: DATABASE_URL="$TEST_DATABASE_URL" cargo test --locked -p xboard-core --test upstream_billing_pg -- --ignored --nocapture --test-threads=1
       - name: Rust tests
         timeout-minutes: 12
         run: env -u TEST_DATABASE_URL cargo test --locked --workspace --no-fail-fast -- --test-threads=4
