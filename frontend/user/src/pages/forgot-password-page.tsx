@@ -1,3 +1,5 @@
+import { useAuthConfig } from '@/features/auth/use-auth-config'
+import { CaptchaWidget } from '@/components/captcha-widget'
 import { useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -37,6 +39,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 export function ForgotPasswordPage() {
   const navigate = useNavigate()
+  const auth = useAuthConfig()
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -86,12 +89,13 @@ export function ForgotPasswordPage() {
     setError(null)
     setSuccess(null)
     try {
-      await sendForgotPasswordEmailVerify(email)
+      await sendForgotPasswordEmailVerify(email, await auth.tokenFields())
       setCountdown(60)
       setSuccess('重置验证码已发送到邮箱，请注意查收')
     } catch (err) {
       setError(getErrorMessage(err, '发送验证码失败，请稍后重试'))
     } finally {
+      auth.ref.current?.reset()
       setSendingCode(false)
     }
   }
@@ -114,6 +118,7 @@ export function ForgotPasswordPage() {
 
   return (
     <form className='flex flex-col gap-7' onSubmit={onSubmit}>
+      {auth.query.isError && <div role='alert'>认证配置加载失败 <Button type='button' variant='outline' onClick={()=>void auth.query.refetch()}>重试</Button></div>}
       <FieldGroup className='gap-6'>
         <div className='flex flex-col items-center gap-3 text-center'>
 
@@ -136,7 +141,7 @@ export function ForgotPasswordPage() {
               type='button'
               variant='link'
               className='ml-auto h-8 rounded-full px-3 text-sm text-primary/90 transition-all hover:bg-primary/8 hover:text-primary disabled:bg-muted/50 disabled:text-muted-foreground disabled:no-underline'
-              disabled={sendingCode || countdown > 0}
+              disabled={sendingCode || countdown > 0 || !auth.query.isSuccess}
               onClick={handleSendCode}
             >
               {sendingCode ? <LoaderCircle className='size-4 animate-spin' /> : <MailCheck className='size-4' />}
@@ -159,6 +164,7 @@ export function ForgotPasswordPage() {
           <FieldError errors={[form.formState.errors.confirmPassword]} />
         </Field>
 
+        <CaptchaWidget config={auth.captcha} ref={auth.ref} v3Action='forgot_password'/>
         {error ? (
           <FieldError className='rounded-2xl border border-destructive/15 bg-destructive/6 px-4 py-3 text-sm text-destructive shadow-none dark:border-destructive/20 dark:bg-destructive/10'>
             {error}
@@ -175,7 +181,7 @@ export function ForgotPasswordPage() {
           <Button
             type='submit'
             className='w-full rounded-xl shadow-none transition-all duration-200   hover:shadow-primary/20 disabled:translate-y-0 disabled:shadow-none'
-            disabled={pending}
+            disabled={pending || !auth.query.isSuccess}
           >
             {pending ? <LoaderCircle className='size-4 animate-spin' /> : <ArrowRight className='size-4 transition-transform group-hover/button:translate-x-0.5' />}
             {pending ? '重置中…' : '重置密码'}

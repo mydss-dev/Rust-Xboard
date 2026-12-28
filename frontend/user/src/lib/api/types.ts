@@ -82,6 +82,7 @@ export type OrderPlan = {
 export type Order = {
   trade_no: string;
   total_amount: number;
+  handling_amount: number | null;
   status: number;
   period: string;
   created_at: number;
@@ -95,15 +96,19 @@ export type OrderDetail = {
   created_at: number;
   plan?: OrderPlan | null;
   total_amount: number;
-  balance_amount: number;
-  discount_amount: number;
-  handling_amount: number;
+  balance_amount: number | null;
+  discount_amount: number | null;
+  handling_amount: number | null;
+  surplus_amount: number | null;
+  surplus_credit: number | null;
 };
 
 export type PaymentMethod = {
   id: number;
   name: string;
   icon: string | null;
+  handling_fee_fixed: number | null;
+  handling_fee_percent: number | null;
 };
 
 export type KnowledgeArticle = {
@@ -132,6 +137,8 @@ export type Ticket = {
 };
 
 export type TicketMessage = {
+  images?: string[];
+  linked_images?: string[];
   id?: number;
   message: string;
   created_at: number;

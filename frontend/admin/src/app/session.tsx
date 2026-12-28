@@ -1,3 +1,4 @@
+import type { CaptchaRequestFields } from '@/lib/captcha'
 import {
   createContext,
   useContext,
@@ -22,7 +23,8 @@ interface Session {
   state: State
   error: string
   profile: { email: string } | null
-  connect: (email: string, password: string) => Promise<void>
+  connect: (email: string, password: string, captcha?: CaptchaRequestFields) => Promise<void>
+  completeTwoFactor: (challenge: string, code: string) => Promise<void>
   logout: () => void
   retry: () => void
   acceptSecurePath: (path: string) => void
@@ -91,9 +93,17 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       active = false
     }
   }, [api])
-  async function connect(email: string, password: string) {
+  async function connect(email: string, password: string, captcha?: CaptchaRequestFields) {
     const next = connection(config)
-    const nextToken = await new XboardApi(next).login(email, password)
+    const nextToken = await new XboardApi(next).login(email, password, captcha)
+    acceptSession(next, nextToken)
+  }
+  async function completeTwoFactor(challenge: string, code: string) {
+    const next = connection(config)
+    const nextToken = await new XboardApi(next).loginTwoFactor(challenge, code)
+    acceptSession(next, nextToken)
+  }
+  function acceptSession(next: Connection, nextToken: string) {
     currentApi.current = null
     cache.clear()
     sessionStorage.setItem(SESSION, nextToken)
@@ -111,6 +121,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         error,
         profile,
         connect,
+        completeTwoFactor,
         logout,
         retry: () => {
           currentApi.current = null

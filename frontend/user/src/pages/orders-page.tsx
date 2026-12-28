@@ -24,6 +24,7 @@ import {
   getPaymentMethods,
 } from '@/lib/api/services/orders'
 import { formatCurrency, formatDateTime } from '@/lib/format'
+import { getOrderAmounts, getStoredPayable, quotePayment } from '@/lib/order-amounts'
 import type { Order, OrderDetail, PaymentMethod } from '@/lib/api/types'
 
 const periodLabelMap: Record<string, string> = {
@@ -53,11 +54,6 @@ function getPeriodLabel(period?: string) {
 
 function getStatusMeta(status: number) {
   return statusMap[status] ?? { label: '状态未知', variant: 'secondary' as const, summary: '暂未识别此订单状态，请刷新或联系支持' }
-}
-
-function getPlanPeriodPrice(detail: OrderDetail) {
-  const plan = detail.plan as unknown as Record<string, number | null | undefined>
-  return plan?.[detail.period] ?? detail.total_amount
 }
 
 function sortOrders(orders: Order[]) {
@@ -185,8 +181,7 @@ export function OrdersPage() {
 
 
   useEffect(() => {
-    if (!paymentMethodsQuery.data?.length) return
-    setSelectedPaymentMethodId((current) => current ?? paymentMethodsQuery.data?.[0]?.id ?? null)
+    setSelectedPaymentMethodId((current) => paymentMethodsQuery.data?.some(method => method.id === current) ? current : paymentMethodsQuery.data?.[0]?.id ?? null)
   }, [paymentMethodsQuery.data])
 
   const detailQuery = useQuery({
@@ -245,6 +240,9 @@ export function OrdersPage() {
 
   const pendingCount = orders.filter((item) => item.status === 0).length
   const detail = detailQuery.data
+  const amounts = detail ? getOrderAmounts(detail) : null
+  const selectedMethod = paymentMethodsQuery.isSuccess ? paymentMethodsQuery.data.find(method => method.id === selectedPaymentMethodId) : undefined
+  const paymentQuote = detail && selectedMethod ? quotePayment(detail.total_amount, selectedMethod) : null
   const detailStatus = detail?.status
   useEffect(() => {
     if (detailStatus == null || detailStatus === 0) return
@@ -269,15 +267,19 @@ export function OrdersPage() {
       return
     }
     if (!detail || detail.trade_no !== selectedTradeNo || detail.status !== 0) return
+    if (!amounts) {
+      toast.error('订单金额异常，请刷新订单核对')
+      return
+    }
     if (detail.total_amount === 0) {
       checkoutOrderMutation.mutate({ trade_no: selectedTradeNo })
       return
     }
-    if (!selectedPaymentMethodId) {
-      toast.error('请选择支付方式')
+    if (!selectedMethod || !paymentQuote) {
+      toast.error('支付方式或金额异常，请重新选择')
       return
     }
-    checkoutOrderMutation.mutate({ trade_no: selectedTradeNo, method: selectedPaymentMethodId })
+    checkoutOrderMutation.mutate({ trade_no: selectedTradeNo, method: selectedMethod.id })
   }
 
   if(ordersQuery.isSuccess&&!orders.length&&!highlightedTradeNo)return <div className='ios-page orders-page'><PageHeader title='订单中心'/><div className='px-4 lg:px-6'><div className='ios-group order-zero-state'><ReceiptText aria-hidden='true'/><h2>暂无订单记录</h2><p>开通订阅套餐后，可在这里查看订单与支付状态。</p><Button asChild><Link to='/plans'>去选购套餐</Link></Button></div></div></div>
@@ -355,7 +357,7 @@ export function OrdersPage() {
                         <div className='break-words text-sm text-foreground dark:text-foreground'>{orderName(order)} · {getPeriodLabel(order.period)}</div>
                         <div className='text-sm text-muted-foreground dark:text-muted-foreground'>创建时间：{formatDateTime(order.created_at)}</div>
                       </div>
-                      <div className='text-lg font-semibold text-foreground dark:text-foreground'>{formatCurrency(order.total_amount)}</div>
+                      <div className='text-lg font-semibold text-foreground dark:text-foreground'>{formatCurrency(getStoredPayable(order))}</div>
                     </div>
                   </button>
                 )
@@ -419,18 +421,22 @@ export function OrdersPage() {
 
                   <div className='space-y-3 rounded-3xl border border-border bg-card p-5 dark:border-border/70 dark:bg-card'>
                     <div className='text-base font-medium text-foreground dark:text-foreground'>订单摘要</div>
-                    <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>商品价格</span><span>{formatCurrency(getPlanPeriodPrice(detail))}</span></div>
-                    <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>余额支付</span><span>{formatCurrency(detail.balance_amount)}</span></div>
-                    <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>抵扣金额</span><span>{formatCurrency(detail.discount_amount)}</span></div>
-                    <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>支付手续费</span><span>{formatCurrency(detail.handling_amount)}</span></div>
-                    <div className='h-px bg-muted/80 dark:bg-border' />
-                    <div className='flex flex-col gap-1 text-base font-semibold text-foreground sm:flex-row sm:items-center sm:justify-between dark:text-foreground'><span>总计</span><span>{formatCurrency(detail.total_amount)}</span></div>
+                    {amounts ? <>
+                      <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>商品价格</span><span>{formatCurrency(amounts.price)}</span></div>
+                      {amounts.balance > 0 && <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>余额支付</span><span>-{formatCurrency(amounts.balance)}</span></div>}
+                      {amounts.discount > 0 && <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>折扣金额</span><span>-{formatCurrency(amounts.discount)}</span></div>}
+                      {amounts.appliedSurplus > 0 && <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>旧套餐折抵</span><span>-{formatCurrency(amounts.appliedSurplus)}</span></div>}
+                      {amounts.handling > 0 && <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>支付手续费</span><span>+{formatCurrency(amounts.handling)}</span></div>}
+                      <div className='h-px bg-muted/80 dark:bg-border' />
+                      <div className='flex flex-col gap-1 text-base font-semibold text-foreground sm:flex-row sm:items-center sm:justify-between dark:text-foreground'><span>应付金额</span><span>{formatCurrency(amounts.payable)}</span></div>
+                      {amounts.credit > 0 && <div className='flex flex-col gap-1 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between dark:text-muted-foreground'><span>剩余折抵余额</span><span>{formatCurrency(amounts.credit)}</span></div>}
+                    </> : <p role='alert' className='text-sm text-destructive'>订单金额异常，请刷新订单核对</p>}
                   </div>
 
                   <div className='flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:flex-wrap'>
                     {detail.status === 0 ? (
                       <>
-                        <Button className='w-full sm:w-auto' onClick={() => detail.total_amount === 0 ? handleCheckoutOrder() : setPaymentDialogOpen(true)} disabled={checkoutOrderMutation.isPending}>继续支付</Button>
+                        <Button className='w-full sm:w-auto' onClick={() => detail.total_amount === 0 ? handleCheckoutOrder() : setPaymentDialogOpen(true)} disabled={checkoutOrderMutation.isPending || !amounts}>继续支付</Button>
                         <Button variant='outline' className='w-full bg-card sm:w-auto dark:bg-transparent' onClick={() => setCancelDialogOpen(true)} disabled={cancelOrderMutation.isPending}>取消订单</Button>
                       </>
                     ) : null}
@@ -458,17 +464,21 @@ export function OrdersPage() {
               </div>
             ) : paymentMethodsQuery.data?.length ? paymentMethodsQuery.data.map((method: PaymentMethod) => {
               const active = method.id === selectedPaymentMethodId
+              const quote = detail ? quotePayment(detail.total_amount, method) : null
               return (
                 <button
                   key={method.id}
                   type='button'
                   onClick={() => setSelectedPaymentMethodId(method.id)}
+                  aria-pressed={active}
+                  disabled={!quote || checkoutOrderMutation.isPending}
                   className={active
                     ? 'flex w-full items-center gap-4 rounded-3xl border border-primary/35 bg-primary/5 p-4 text-left dark:bg-primary/10'
                     : 'flex w-full items-center gap-4 rounded-3xl border border-border bg-background/85 p-4 text-left dark:border-border/70 dark:bg-card'}
                 >
                   <PaymentMethodIcon method={method} />
-                  <div className='font-medium text-foreground dark:text-foreground'>{method.name}</div>
+                  <div className='min-w-0 flex-1 font-medium text-foreground dark:text-foreground'>{method.name}</div>
+                  {quote ? quote.handling > 0 && <span className='text-sm text-muted-foreground'>手续费 {formatCurrency(quote.handling)}</span> : <span className='text-sm text-destructive'>金额异常</span>}
                 </button>
               )
             }) : (
@@ -476,8 +486,9 @@ export function OrdersPage() {
                 当前没有可用的支付方式。
               </div>
             )}
+            {paymentQuote && <div className='flex items-center justify-between border-t pt-3 font-semibold'><span>应付金额</span><span>{formatCurrency(paymentQuote.payable)}</span></div>}
             <div className='flex flex-col gap-3 sm:flex-row'>
-              <Button className='w-full sm:w-auto' onClick={handleCheckoutOrder} disabled={checkoutOrderMutation.isPending}>{checkoutOrderMutation.isPending ? '跳转中...' : '确认支付'}</Button>
+              <Button className='w-full sm:w-auto' onClick={handleCheckoutOrder} disabled={checkoutOrderMutation.isPending || !amounts || !paymentQuote || paymentMethodsQuery.isFetching || detailQuery.isError || detail?.status !== 0}>{checkoutOrderMutation.isPending ? '跳转中...' : '确认支付'}</Button>
               <Button variant='outline' className='w-full bg-card sm:w-auto dark:bg-transparent' onClick={() => setPaymentDialogOpen(false)}>取消</Button>
             </div>
           </div>

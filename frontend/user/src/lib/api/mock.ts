@@ -93,6 +93,7 @@ export const mockOrders: Order[] = [
   {
     trade_no: 'TB202604100001',
     total_amount: 49000,
+    handling_amount: null,
     status: 0,
     period: 'year_price',
     created_at: 1712731200,
@@ -101,6 +102,7 @@ export const mockOrders: Order[] = [
   {
     trade_no: 'TB202604080017',
     total_amount: 2500,
+    handling_amount: null,
     status: 3,
     period: 'month_price',
     created_at: 1712558400,
@@ -109,6 +111,7 @@ export const mockOrders: Order[] = [
   {
     trade_no: 'TB202604060003',
     total_amount: 9600,
+    handling_amount: null,
     status: 2,
     period: 'month_price',
     created_at: 1712385600,
@@ -127,6 +130,8 @@ export const mockOrderDetails: Record<string, OrderDetail> = {
     balance_amount: 0,
     discount_amount: 0,
     handling_amount: 0,
+    surplus_amount: null,
+    surplus_credit: null,
   },
   TB202604080017: {
     trade_no: 'TB202604080017',
@@ -138,6 +143,8 @@ export const mockOrderDetails: Record<string, OrderDetail> = {
     balance_amount: 0,
     discount_amount: 0,
     handling_amount: 0,
+    surplus_amount: null,
+    surplus_credit: null,
   },
   TB202604060003: {
     trade_no: 'TB202604060003',
@@ -149,13 +156,15 @@ export const mockOrderDetails: Record<string, OrderDetail> = {
     balance_amount: 0,
     discount_amount: 0,
     handling_amount: 0,
+    surplus_amount: null,
+    surplus_credit: null,
   },
 };
 
 export const mockPaymentMethods: PaymentMethod[] = [
-  { id: 1, name: '支付宝', icon: 'https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/alipay/default.svg' },
-  { id: 2, name: '微信支付', icon: 'https://raw.githubusercontent.com/elestyle/elepay-payment-logos/refs/heads/master/payment_logos/svg/wechatpay.svg' },
-  { id: 3, name: '余额支付', icon: 'https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/cash-app/default.svg' },
+  { id: 1, name: '支付宝', icon: 'https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/alipay/default.svg', handling_fee_fixed: null, handling_fee_percent: null },
+  { id: 2, name: '微信支付', icon: 'https://raw.githubusercontent.com/elestyle/elepay-payment-logos/refs/heads/master/payment_logos/svg/wechatpay.svg', handling_fee_fixed: null, handling_fee_percent: null },
+  { id: 3, name: '余额支付', icon: 'https://cdn.jsdelivr.net/gh/glincker/thesvg@main/public/icons/cash-app/default.svg', handling_fee_fixed: null, handling_fee_percent: null },
 ];
 
 export const mockKnowledgeArticles: KnowledgeArticle[] = [
@@ -171,8 +180,8 @@ export const mockNotices: Notice[] = [
 
 export const mockTickets: Ticket[] = [
   { id: 2048, subject: 'Windows 客户端订阅更新延迟', status: 0, level: 1, reply_status: 1, created_at: 1712700000, updated_at: 1712731200 },
-  { id: 2039, subject: '请求补开发票信息', status: 0, level: 0, reply_status: 0, created_at: 1712650000, updated_at: 1712698920 },
-  { id: 2026, subject: 'Apple Silicon 设备导入说明咨询', status: 1, level: 0, reply_status: 0, created_at: 1712580000, updated_at: 1712613600 },
+  { id: 2039, subject: '请求补开发票信息', status: 0, level: 0, reply_status: 1, created_at: 1712650000, updated_at: 1712698920 },
+  { id: 2026, subject: 'Apple Silicon 设备导入说明咨询', status: 1, level: 0, reply_status: 1, created_at: 1712580000, updated_at: 1712613600 },
 ];
 
 export const mockTicketDetails: Record<number, TicketDetail> = {
@@ -194,7 +203,7 @@ export const mockTicketDetails: Record<number, TicketDetail> = {
     subject: '请求补开发票信息',
     status: 0,
     level: 0,
-    reply_status: 0,
+    reply_status: 1,
     created_at: 1712650000,
     updated_at: 1712698920,
     message: [
@@ -207,7 +216,7 @@ export const mockTicketDetails: Record<number, TicketDetail> = {
     subject: 'Apple Silicon 设备导入说明咨询',
     status: 1,
     level: 0,
-    reply_status: 0,
+    reply_status: 1,
     created_at: 1712580000,
     updated_at: 1712613600,
     message: [

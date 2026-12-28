@@ -1,3 +1,4 @@
+import { ticketImagePath, ticketImageUrls, ticketLinkedUrls, ticketImageUploadEnabled, validateTicketImage, validateUploadedImage } from '@/domain/ticket-images'
 import { isRecord, records, type RecordData, type PageData, XboardApi } from '@/api/client'
 import { canonical, pick, ReadbackError } from '@/domain/records'
 import { verifiedMutation } from '@/domain/mutation'
@@ -89,6 +90,8 @@ export function ticketRecord(raw: unknown): RecordData {
           ticket_id: idNumber(m.ticket_id),
           user_id: idNumber(m.user_id),
           message: m.message,
+          images: ticketImageUrls(m.images),
+          linked_images: ticketLinkedUrls(m.linked_images),
         }
       })
       .sort((a, b) => a.id - b.id)
@@ -145,12 +148,13 @@ export function matchingReply(
   fresh: RecordData,
   actor: number,
   message: string,
+  images: string[] = [],
 ) {
   return messages(fresh).filter(
     (m) =>
       !messages(original).some((old) => old.id === m.id) &&
       m.user_id === actor &&
-      matchesRequestText(message, m.message),
+      matchesRequestText(message, m.message) && canonical(m.images ?? []) === canonical(images),
   )
 }
 async function freshTicket(api: XboardApi, original: RecordData, requireOpen = false) {
@@ -172,17 +176,24 @@ export async function replyTicket(
   original: RecordData,
   actor: number,
   message: string,
+  images: string[] = [],
 ) {
+  if (images.length > 5 || !images.every(ticketImagePath)) throw Error('图片附件无效')
   if (!requestText(message)) throw Error('回复不能为空')
   const actorId = idNumber(actor)
   await freshTicket(api, original)
-  return verifiedMutation({
-    write: () => api.admin('ticket/reply', { id: original.id, message }),
+  let mailSent: boolean | null = null
+  const record = await verifiedMutation({
+    write: async () => {
+      const result = await api.admin('ticket/reply', { id: original.id, message, ...(images.length ? { images } : {}) })
+      if (isRecord(result) && typeof result.mail_sent === 'boolean') mailSent = result.mail_sent
+      return result
+    },
     read: () => ticketDetail(api, original.id),
     verify: (fresh) => {
       if (!sameIdentity(original, fresh) || fresh.status !== original.status)
         throw new ReadbackError(['工单身份或状态'])
-      const added = matchingReply(original, fresh, actorId, message)
+      const added = matchingReply(original, fresh, actorId, message, images)
       if (
         added.length !== 1 ||
         messages(fresh).length !== messages(original).length + 1 ||
@@ -198,6 +209,7 @@ export async function replyTicket(
         throw new ReadbackError(['回复状态或最后回复人'])
     },
   })
+  return { ...record, mail_sent: mailSent }
 }
 export async function closeTicket(api: XboardApi, original: RecordData) {
   await freshTicket(api, original, true)
@@ -215,4 +227,16 @@ export async function closeTicket(api: XboardApi, original: RecordData) {
         throw new ReadbackError(['关闭状态或对话'])
     },
   })
+}
+
+export async function getTicketImageEnabled(api: XboardApi, signal?: AbortSignal) {
+  const data = await api.admin('config/fetch', undefined, {signal})
+  if (!isRecord(data)) throw Error('工单图片设置格式异常')
+  return ticketImageUploadEnabled(data.site)
+}
+export async function uploadTicketImage(api: XboardApi, file: File) {
+  validateTicketImage(file)
+  const form = new FormData()
+  form.append('file', file)
+  return validateUploadedImage(await api.admin('ticket/upload', form, {deferForbidden:true}))
 }

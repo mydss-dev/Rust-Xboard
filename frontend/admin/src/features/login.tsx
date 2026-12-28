@@ -1,3 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
+import { TwoFactorRequired } from '@/api/client'
+import { resolveCaptchaConfig, captchaRequestFields, type GuestCaptchaConfig } from '@/lib/captcha'
+import { CaptchaWidget, type CaptchaWidgetHandle } from '@/components/captcha-widget'
 import { useRef, useState, type FormEvent } from 'react'
 import { ShieldCheck, Eye, EyeOff } from 'lucide-react'
 import { configurationError, siteBrand } from '@/app/runtime-config'
@@ -11,6 +15,15 @@ export function Login() {
   const session = useSession()
   const brand = siteBrand()
   const configError = configurationError(session.config)
+  const captchaRef = useRef<CaptchaWidgetHandle>(null)
+  const guest = useQuery({queryKey:['admin-public-auth-config',session.config.apiOrigin],enabled:!configError,retry:false,queryFn:async()=>{
+    const result = await session.api.request('/api/v1/guest/comm/config') as GuestCaptchaConfig & {is_admin_captcha?:number}
+    if(!result || ![0,1].includes(result.is_admin_captcha ?? -1)) throw new Error('认证配置无效')
+    return result
+  }})
+  const captcha = resolveCaptchaConfig({...guest.data,is_captcha:guest.data?.is_admin_captcha})
+  const [challenge,setChallenge] = useState<string|null>(null)
+  const [code,setCode] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -24,11 +37,21 @@ export function Login() {
     setBusy(true)
     setError(null)
     try {
-      await session.connect(email, password)
+      if(challenge) {
+        await session.completeTwoFactor(challenge,code.trim())
+      } else {
+        if(!guest.isSuccess) throw new Error('认证配置尚未加载')
+        const token = captcha.enabled ? await captchaRef.current?.getToken() : null
+        if(captcha.enabled && (!token || !captcha.type)) throw new Error('请先完成人机验证')
+        await session.connect(email, password, captchaRequestFields(captcha.type,token))
+      }
       setPassword('')
     } catch (e) {
+      if(e instanceof TwoFactorRequired){setChallenge(e.challenge);setPassword('');return}
       setError(e)
     } finally {
+      captchaRef.current?.reset()
+      setCode('')
       submitting.current = false
       setBusy(false)
     }
@@ -63,6 +86,7 @@ export function Login() {
             </div>
             <h1 className="text-3xl font-semibold tracking-tight">登录控制台</h1>
           </div>
+          {!challenge && <>
           <div className="field">
             <Label htmlFor="email">邮箱</Label>
             <Input
@@ -82,7 +106,7 @@ export function Login() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 required
-                minLength={8}
+                minLength={6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pr-11"
@@ -99,9 +123,13 @@ export function Login() {
               </Button>
             </div>
           </div>
+          <CaptchaWidget config={captcha} ref={captchaRef} v3Action='login'/>
+          </>}
+          {challenge && <div className="field"><Label htmlFor="two-factor-code">验证码或恢复码</Label><Input id="two-factor-code" required value={code} autoComplete="one-time-code" onChange={e=>setCode(e.target.value)}/><Button type="button" variant="outline" disabled={busy} onClick={()=>{setChallenge(null);setCode('');setError(null)}}>返回登录</Button></div>}
+          {guest.isError && !challenge && <ErrorBox error={guest.error} retry={()=>void guest.refetch()}/>}
           {configError && <ErrorBox error={Error(configError)} />}
           {error != null && <ErrorBox error={error} />}
-          <Button type="submit" className="w-full" disabled={busy || !!configError}>
+          <Button type="submit" className="w-full" disabled={busy || !!configError || (!challenge && !guest.isSuccess)}>
             {busy ? '正在验证权限…' : '登录'}
           </Button>
           <p className="mt-5 text-center text-sm text-muted-foreground">

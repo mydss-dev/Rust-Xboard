@@ -63,10 +63,12 @@ describe('Pages production packaging', () => {
       })
       expect(html).toContain('<title>Fixture Admin · 管理控制台</title>')
       expect(JSON.parse(await readFile(join(directory, '_routes.json'), 'utf8')).include).toEqual([
+        '/api/v1/guest/comm/config',
         '/api/v2',
         '/api/v2/*',
         '/monitor',
         '/monitor/*',
+        '/uploads/ticket/*',
       ])
       expect(await readFile(join(directory, '_worker.js'), 'utf8')).toContain(
         "incoming.pathname !== '/api/v2'",
@@ -182,4 +184,37 @@ describe('existing Pages proxy behavior', () => {
     expect(fetchMock).not.toHaveBeenCalled()
     expect(assets).toHaveBeenCalledTimes(4)
   })
+})
+
+it('proxies only valid read-only ticket image routes and preserves the content type', async () => {
+  const path = '/uploads/ticket/' + 'a'.repeat(32) + '.jpg'
+  const fetchMock = vi.fn(async (_: Request) => new Response('image', {headers:{'Content-Type':'image/jpeg'}}))
+  vi.stubGlobal('fetch', fetchMock)
+  const assets = vi.fn()
+  const env = {XBOARD_API_BASE: 'https://backend.fixture.test/', ASSETS:{fetch:assets}}
+  const response = await proxy.fetch(new Request('https://admin.fixture.test'+path), env)
+  expect(fetchMock.mock.calls[0][0].url).toBe('https://backend.fixture.test'+path)
+  expect(response.headers.get('Content-Type')).toBe('image/jpeg')
+  expect(response.headers.get('Cache-Control')).toBe('private, no-store')
+  expect((await proxy.fetch(new Request('https://admin.fixture.test'+path,{method:'POST'}),env)).status).toBe(405)
+  expect((await proxy.fetch(new Request('https://admin.fixture.test/uploads/ticket/fake.svg'),env)).status).toBe(404)
+  expect(assets).not.toHaveBeenCalled()
+  expect(fetchMock).toHaveBeenCalledTimes(1)
+})
+
+
+it('proxies only the public admin auth config read required before login', async () => {
+  const fetchMock = vi.fn(async () => new Response(JSON.stringify({data:{is_admin_captcha:0}})))
+  vi.stubGlobal('fetch', fetchMock)
+  const assets = vi.fn(async () => new Response('SPA HTML'))
+  const env = { XBOARD_API_BASE: 'https://backend.fixture.test/', ASSETS: { fetch: assets } }
+  const route = 'https://admin.fixture.test/api/v1/guest/comm/config'
+  const result = await proxy.fetch(new Request(route), env)
+  expect((fetchMock.mock.calls[0][0] as Request).url).toBe('https://backend.fixture.test/api/v1/guest/comm/config')
+  expect(await result.json()).toEqual({data:{is_admin_captcha:0}})
+  expect(result.headers.get('Cache-Control')).toBe('private, no-store')
+  expect((await proxy.fetch(new Request(route,{method:'POST'}),env)).status).toBe(405)
+  await proxy.fetch(new Request('https://admin.fixture.test/api/v1/user/info'),env)
+  expect(assets).toHaveBeenCalledTimes(1)
+  expect(fetchMock).toHaveBeenCalledTimes(1)
 })

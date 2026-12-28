@@ -1,5 +1,5 @@
 import { confirmAction } from '@/components/confirm-action'
-import { settingsSections, settingVisible, settingsGroupChanges, settingsPairedSwitches } from '@/domain/settings-layout'
+import { settingsSections, settingVisible, settingsGroupChanges, settingsPairedSwitches, effectiveSettingValue } from '@/domain/settings-layout'
 import { useOperation } from '@/hooks/use-operation'
 import { useUnsaved } from '@/hooks/use-unsaved'
 import { OperationFeedback } from '@/components/editor-dialog'
@@ -136,9 +136,12 @@ function SettingsForm({
       (key.endsWith('_url') && !key.endsWith('_download_url') && !(addressPair && key === 'app_url')) ||
       key === 'logo'
   }
-  function renderField(key: string, value: unknown, fullWidth: boolean, pairedSwitch: boolean) {
+  function renderField(key: string, value: unknown, fullWidth: boolean, pairedSwitch: boolean, values: RecordData) {
+    const withoutField = { ...changes }
+    delete withoutField[key]
+    const baseline = key === 'admin_captcha_enable' ? effectiveSettingValue(key, values, withoutField) : value
     const spec = configField(key, value),
-      current = Object.hasOwn(changes, key) ? changes[key] : configValue(key, value)
+      current = Object.hasOwn(changes, key) ? changes[key] : configValue(key, baseline)
     const trial = key === 'try_out_plan_id'
     const trialOptions: [string, string][] = [
       ['0', '关闭试用'],
@@ -165,7 +168,7 @@ function SettingsForm({
           value={current}
           onChange={(v) => {
             const next = { ...changes }
-            if (configDraftEqual(key, v, value)) delete next[key]
+            if (configDraftEqual(key, v, baseline)) delete next[key]
             else next[key] = v
             setChanges(next)
           }}
@@ -272,7 +275,7 @@ function SettingsForm({
                             : 'settings-fields'
                         }
                       >
-                        {grid.map(({ key, value, fullWidth }) => renderField(key, value, fullWidth, pairedSwitches.has(key)))}
+                        {grid.map(({ key, value, fullWidth }) => renderField(key, value, fullWidth, pairedSwitches.has(key), values))}
                       </div>
                     </section>
                   )

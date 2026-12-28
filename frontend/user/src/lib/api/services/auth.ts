@@ -1,3 +1,4 @@
+import type { CaptchaRequestFields, GuestCaptchaConfig } from '@/lib/captcha';
 import { z } from 'zod';
 import { apiClient } from '@/lib/api/client';
 import { appConfig } from '@/lib/config';
@@ -12,7 +13,7 @@ export const loginSchema = z.object({
 
 export const registerSchema = z.object({
   email: z.string().email('请输入有效邮箱'),
-  email_code: z.string().min(4, '请输入邮箱验证码'),
+  email_code: z.string(),
   password: z.string().min(6, '密码至少 6 位'),
   confirmPassword: z.string().min(6, '请再次输入密码'),
   invite_code: z.string().optional(),
@@ -35,7 +36,28 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type ForgotPasswordInput = z.infer<typeof forgotPasswordSchema>;
 
-export async function login(values: LoginInput) {
+export class TwoFactorRequired extends Error {
+  readonly challenge: string;
+  constructor(challenge: string) { super('需要双重验证'); this.challenge = challenge; }
+}
+export type PublicAuthConfig = GuestCaptchaConfig & { is_email_verify: number; is_invite_force: number; is_admin_captcha?: number; tos_url?: string | null }
+export async function getPublicAuthConfig(): Promise<PublicAuthConfig> {
+  if (appConfig.enableMock) return { is_email_verify: 1, is_invite_force: 0, is_captcha: 0 };
+  const response = await apiClient.get<ApiEnvelope<PublicAuthConfig>>('/api/v1/guest/comm/config');
+  const config = response.data.data;
+  if (!config || ![0,1].includes(config.is_email_verify) || ![0,1].includes(config.is_invite_force) || ![0,1].includes(config.is_captcha ?? -1)) throw new Error('认证配置无效');
+  return config;
+}
+function acceptAuth(payload: AuthPayload) {
+  if (typeof payload?.auth_data !== 'string' || !/^Bearer \S+$/.test(payload.auth_data)) throw new Error('登录凭证无效');
+  tokenStorage.set(payload.auth_data);
+  return payload;
+}
+export async function loginTwoFactor(challenge: string, code: string) {
+  const response = await apiClient.post<ApiEnvelope<AuthPayload>>('/api/v1/passport/auth/loginTwoFactor', { two_factor_token: challenge, code });
+  return acceptAuth(response.data.data);
+}
+export async function login(values: LoginInput & CaptchaRequestFields) {
   if (appConfig.enableMock) {
     const fakeToken = `demo-token-${values.email}`;
     tokenStorage.set(fakeToken);
@@ -46,30 +68,35 @@ export async function login(values: LoginInput) {
     };
   }
 
-  const response = await apiClient.post<ApiEnvelope<AuthPayload>>('/api/v1/passport/auth/login', values);
-  const token = response.data.data.auth_data;
-  tokenStorage.set(token);
-  return response.data.data;
+  const response = await apiClient.post<ApiEnvelope<AuthPayload & { requires_two_factor?: boolean; two_factor_token?: string }>>('/api/v1/passport/auth/login', values);
+  const payload = response.data.data;
+  if (payload?.requires_two_factor) {
+    if (!payload.two_factor_token) throw new Error('双重验证凭证无效');
+    throw new TwoFactorRequired(payload.two_factor_token);
+  }
+  return acceptAuth(payload);
 }
 
-export async function sendRegisterEmailVerify(email: string) {
+export async function sendRegisterEmailVerify(email: string, captcha: CaptchaRequestFields = {}) {
   if (appConfig.enableMock) {
     return { message: '验证码已发送到你的邮箱（演示环境）' };
   }
 
-  const response = await apiClient.post<ApiEnvelope<null>>('/api/v1/passport/comm/sendEmailVerify', { email });
+  const response = await apiClient.post<ApiEnvelope<boolean>>('/api/v1/passport/comm/sendEmailVerify', { email, ...captcha });
+  if (response.data.data !== true) throw new Error('验证码未发送');
   return response.data;
 }
 
-export async function sendForgotPasswordEmailVerify(email: string) {
-  return sendRegisterEmailVerify(email);
+export async function sendForgotPasswordEmailVerify(email: string, captcha: CaptchaRequestFields = {}) {
+  return sendRegisterEmailVerify(email, captcha);
 }
 
-export async function register(values: RegisterInput) {
+export async function register(values: RegisterInput, config: PublicAuthConfig, captcha: CaptchaRequestFields = {}) {
   const payload = {
     email: values.email,
-    email_code: values.email_code,
+    email_code: config.is_email_verify === 1 ? values.email_code.trim() : undefined,
     password: values.password,
+    ...captcha,
     invite_code: values.invite_code?.trim() || undefined,
   };
 
@@ -84,9 +111,7 @@ export async function register(values: RegisterInput) {
   }
 
   const response = await apiClient.post<ApiEnvelope<AuthPayload>>('/api/v1/passport/auth/register', payload);
-  const token = response.data.data.auth_data;
-  tokenStorage.set(token);
-  return response.data.data;
+  return acceptAuth(response.data.data);
 }
 
 export async function resetForgotPassword(values: ForgotPasswordInput) {

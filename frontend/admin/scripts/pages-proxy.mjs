@@ -2,8 +2,13 @@
 export default {
   async fetch(request, env) {
     const incoming = new URL(request.url)
+    const guestAuthConfig = incoming.pathname === '/api/v1/guest/comm/config'
+    if (guestAuthConfig && request.method !== 'GET') return new Response('Method not allowed', { status: 405 })
+    const imageRoute = /^\/uploads\/ticket\/[a-f0-9]{32}\.(?:png|jpe?g|gif|webp)$/i.test(incoming.pathname)
+    if (incoming.pathname.startsWith('/uploads/ticket/') && !imageRoute) return new Response('Not found', {status:404})
+    if (imageRoute && !['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', { status: 405 })
     if (
-      incoming.pathname !== '/api/v2' &&
+      !guestAuthConfig && !imageRoute && incoming.pathname !== '/api/v2' &&
       !incoming.pathname.startsWith('/api/v2/') &&
       incoming.pathname !== '/monitor' &&
       !incoming.pathname.startsWith('/monitor/')

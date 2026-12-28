@@ -1,7 +1,13 @@
 import { isRecord, type RecordData, XboardApi } from '@/api/client'
 import { verifiedMutation } from '@/domain/mutation'
 import { canonical, ReadbackError } from '@/domain/records'
-import { configKnown, validateConfigValue, configField } from '@/domain/config-fields'
+import {
+  configKnown,
+  validateConfigValue,
+  configField,
+  maskedConfigKeys,
+  maskedSecret,
+} from '@/domain/config-fields'
 import { matchesRequestText, requestValue } from '@/domain/request-text'
 export function flattenConfig(data: RecordData): RecordData {
   return Object.fromEntries(
@@ -20,7 +26,8 @@ export async function saveConfig(api: XboardApi, source: RecordData, changes: Re
       ? api.withConnection({ ...api.config, securePath: payload.secure_path })
       : api
   return verifiedMutation({
-    write: () => api.admin('config/save', payload),
+    // Rust config/save is a boolean acknowledgement, not just an HTTP success.
+    write: async () => (await api.admin('config/save', payload)) === true,
     read: async () => {
       const saved = await readApi.admin('config/fetch')
       if (!isRecord(saved)) throw new ReadbackError(['配置格式'])
@@ -48,11 +55,38 @@ export function configPayload(original: RecordData, changes: RecordData): Record
 export function verifyConfigPreserved(before: RecordData, saved: RecordData, changed: string[]) {
   const a = flattenConfig(before),
     b = flattenConfig(saved),
-    allowed = new Set([
-      ...changed,
-      ...(changed.includes('captcha_enable') ? ['recaptcha_enable'] : []),
-    ])
-  const lost = Object.keys(a).filter((k) => !allowed.has(k) && canonical(a[k]) !== canonical(b[k]))
+    allowed = new Set(changed)
+  const isTrue = (v: unknown) => v === true || v === 1 || v === '1'
+  const isBoolean = (v: unknown) => [true, false, 0, 1, '0', '1'].includes(v as never)
+  const lost = [] as string[]
+  if (changed.includes('captcha_enable')) {
+    if (Object.hasOwn(a, 'recaptcha_enable')) {
+      allowed.add('recaptcha_enable')
+      if (!isBoolean(b.recaptcha_enable) || isTrue(b.recaptcha_enable) !== isTrue(b.captcha_enable))
+        lost.push('recaptcha_enable')
+    }
+    if (
+      Object.hasOwn(a, 'admin_captcha_enable_explicit') &&
+      isBoolean(a.admin_captcha_enable_explicit) &&
+      !isTrue(a.admin_captcha_enable_explicit) &&
+      !changed.includes('admin_captcha_enable')
+    ) {
+      allowed.add('admin_captcha_enable')
+      if (
+        !isBoolean(b.admin_captcha_enable) ||
+        isTrue(b.admin_captcha_enable) !== isTrue(b.captcha_enable)
+      )
+        lost.push('admin_captcha_enable')
+    }
+  }
+  if (
+    changed.includes('admin_captcha_enable') &&
+    Object.hasOwn(a, 'admin_captcha_enable_explicit')
+  ) {
+    allowed.add('admin_captcha_enable_explicit')
+    if (!isTrue(b.admin_captcha_enable_explicit)) lost.push('admin_captcha_enable_explicit')
+  }
+  lost.push(...Object.keys(a).filter((k) => !allowed.has(k) && canonical(a[k]) !== canonical(b[k])))
   if (lost.length) throw new ReadbackError(lost)
 }
 export function assertConfigFresh(original: RecordData, latest: RecordData, keys: string[]) {
@@ -67,6 +101,12 @@ export function verifyConfig(expected: RecordData, saved: RecordData) {
     if (!Object.hasOwn(after, k)) return true
     const a = expected[k],
       b = after[k]
+    // Rust returns a write acknowledgement plus only configured/unconfigured state
+    // for stored secrets. Never fetch or compare the persisted plaintext.
+    if (maskedConfigKeys.has(k) && typeof a === 'string' && a.trim() && b === maskedSecret)
+      return false
+    if (maskedConfigKeys.has(k) && (a === null || a === '') && (b === null || b === ''))
+      return false
     // Original Laravel TrimStrings trims template boundaries, and fetch pretty-prints
     // singbox JSON. Accept only these known server normalizations; keep the returned
     // text as the next editor source and reject any content changes.

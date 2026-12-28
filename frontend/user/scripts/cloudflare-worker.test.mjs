@@ -76,3 +76,17 @@ test('ordinary API and machine requests cannot inject a public subscription mark
     }), environment())
   }
 })
+
+test('ticket image delivery keeps valid image paths on backend and rejects invalid or write requests', async t => {
+  const path = '/uploads/ticket/' + 'a'.repeat(32) + '.jpg'
+  const fetch = t.mock.method(globalThis,'fetch',async request=>{
+    assert.equal(new URL(request.url).pathname,path)
+    return new Response('image',{headers:{'content-type':'image/jpeg'}})
+  })
+  const response=await worker.fetch(new Request('https://frontend.example'+path),environment())
+  assert.equal(response.headers.get('content-type'),'image/jpeg')
+  assert.equal(response.headers.get('cache-control'),'private, no-store')
+  assert.equal((await worker.fetch(new Request('https://frontend.example'+path,{method:'POST'}),environment())).status,405)
+  assert.equal((await worker.fetch(new Request('https://frontend.example/uploads/ticket/invalid.svg'),environment())).status,404)
+  assert.equal(fetch.mock.callCount(),1)
+})

@@ -4,7 +4,16 @@ const groups: Record<string, readonly [title: string, keys: readonly string[]][]
     ['品牌信息', ['app_name', 'logo', 'app_description']],
     ['地址与协议', ['app_url', 'force_https', 'subscribe_url', 'tos_url']],
     ['注册与试用', ['stop_register', 'try_out_plan_id', 'try_out_hour']],
-    ['显示与工单', ['currency', 'currency_symbol', 'ticket_must_wait_reply']],
+    [
+      '显示与工单',
+      [
+        'currency',
+        'currency_symbol',
+        'ticket_must_wait_reply',
+        'ticket_image_upload_enable',
+        'ticket_image_retention_days',
+      ],
+    ],
   ],
   invite: [
     ['邀请注册', ['invite_force', 'invite_never_expire', 'invite_gen_limit']],
@@ -103,6 +112,7 @@ const groups: Record<string, readonly [title: string, keys: readonly string[]][]
       '人机验证',
       [
         'captcha_enable',
+        'admin_captcha_enable',
         'captcha_type',
         'recaptcha_site_key',
         'recaptcha_key',
@@ -137,7 +147,9 @@ export function settingsSections(group: string, entries: [string, unknown][]) {
 }
 
 // Match the two-column grid, including rows interrupted by a full-width field.
-export function settingsPairedSwitches(fields: { key: string; fullWidth: boolean; toggle: boolean }[]) {
+export function settingsPairedSwitches(
+  fields: { key: string; fullWidth: boolean; toggle: boolean }[],
+) {
   const paired = new Set<string>()
   let left: (typeof fields)[number] | undefined
   for (const field of fields) {
@@ -164,6 +176,25 @@ const captchaProviders: Record<string, readonly string[]> = {
 }
 const captchaFields = new Set(Object.values(captchaProviders).flat())
 
+const settingFlag = (v: unknown) => v === true || v === 1 || v === '1'
+
+export function effectiveSettingValue(
+  key: string,
+  values: Record<string, unknown>,
+  changes: Record<string, unknown>,
+) {
+  if (Object.hasOwn(changes, key)) return changes[key]
+  // The read API reports the effective inherited value, not a stored override.
+  if (
+    key === 'admin_captcha_enable' &&
+    values.admin_captcha_enable_explicit === false &&
+    Object.hasOwn(values, 'captcha_enable')
+  ) {
+    return Object.hasOwn(changes, 'captcha_enable') ? changes.captcha_enable : values.captcha_enable
+  }
+  return values[key]
+}
+
 export function settingVisible(
   key: string,
   values: Record<string, unknown>,
@@ -184,11 +215,15 @@ export function settingVisible(
     ].includes(key)
   )
     return enabled('commission_distribution_enable')
-  if (key === 'captcha_type') return enabled('captcha_enable')
+  // User captcha applies to admin logins too. Admin-only captcha still requires provider fields.
+  const captchaEnabled =
+    enabled('captcha_enable') ||
+    settingFlag(effectiveSettingValue('admin_captcha_enable', values, changes))
+  if (key === 'captcha_type') return captchaEnabled
   if (captchaFields.has(key)) {
     const provider = effective('captcha_type')
     return (
-      enabled('captcha_enable') &&
+      captchaEnabled &&
       typeof provider === 'string' &&
       Object.hasOwn(captchaProviders, provider) &&
       captchaProviders[provider].includes(key)

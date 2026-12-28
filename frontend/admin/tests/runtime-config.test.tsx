@@ -1,4 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { configuredBrand, configuredConnection, configurationError } from '@/app/runtime-config'
 import { runtimeSettings } from '../scripts/runtime-settings.mjs'
@@ -33,7 +34,9 @@ it('uses the generated configuration without reading a previously saved browser 
 })
 it('renders only account credentials on the production login and uses the configured brand', () => {
   vi.stubGlobal('window', { XBOARD_ADMIN_CONFIG: { name: 'Configured Admin', logo: '/brand.svg' } })
-  const html = renderToStaticMarkup(<Login />)
+  const client=new QueryClient()
+  client.setQueryData(['admin-public-auth-config','https://admin.fixture.test'],{is_admin_captcha:0})
+  const html = renderToStaticMarkup(<QueryClientProvider client={client}><Login /></QueryClientProvider>)
   expect(html).toContain('Configured Admin')
   expect(html).toContain('src="/brand.svg"')
   expect(html.match(/<input /g)).toHaveLength(2)

@@ -1,3 +1,5 @@
+import { TicketMessageImages, TicketImageUploader } from '@/components/ticket-images'
+import { getTicketImageEnabled, uploadTicketImage } from '@/domain/ticket'
 import { useEffect, useRef, useState } from 'react'
 import { onlineManager, useQuery } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -92,14 +94,18 @@ function Conversation({
     operation = useOperation(),
     [record, setRecord] = useState(initial),
     [draft, setDraft] = useState(''),
+    [images, setImages] = useState<string[]>([]),
+    [uploading, setUploading] = useState(false),
     [loading, setLoading] = useState(false),
     [liveError, setLiveError] = useState<unknown>(null),
     [notice, setNotice] = useState(''),
-    busy = loading || operation.busy,
+    busy = loading || operation.busy || uploading,
     open = record.status === 0,
     messages = record.messages as RecordData[],
     user = record.user as RecordData | undefined,
     requesterEmail = typeof user?.email === 'string' ? user.email.trim() : ''
+  const imageQuery = useQuery({queryKey: ['ticket-image-enabled'], queryFn: ({signal}) => getTicketImageEnabled(api, signal)})
+  const imageEnabled = imageQuery.isSuccess && imageQuery.data
   const currentRecord = useRef(record),
     currentChanged = useRef(onChanged),
     livePaused = useRef(false)
@@ -143,7 +149,7 @@ function Conversation({
     setLoading(true)
     try {
       const fresh = await ticketDetail(api, record.id),
-        found = actor != null && draft.trim() ? matchingReply(record, fresh, actor, draft) : []
+        found = actor != null && draft.trim() ? matchingReply(record, fresh, actor, draft, images) : []
       setNotice(
         found.length > 1
           ? '发现多条相同的新回复，请核对重复消息，不要重发原文。'
@@ -155,7 +161,7 @@ function Conversation({
       )
       accept(fresh)
       setLiveError(null)
-      if (found.length > 0) setDraft('')
+      if (found.length > 0) { setDraft(''); setImages([]) }
       operation.reset()
     } catch (e) {
       toast.error(e instanceof Error ? e.message : '重新读取失败')
@@ -164,19 +170,22 @@ function Conversation({
     }
   }
   async function reply() {
-    if (actor == null) return
+    if (actor == null || uploading || (images.length > 0 && !imageEnabled)) return
     if (!draft.trim()) {
       toast.error('回复不能为空')
       return
     }
     livePaused.current = true
     await operation.run(
-      () => replyTicket(api, record, actor, draft),
+      () => replyTicket(api, record, actor, draft, images),
       (fresh) => {
-        accept(fresh)
+        const {mail_sent, ...saved} = fresh
+        accept(saved)
         setDraft('')
-        setNotice('')
-        toast.success('已发送回复')
+        setImages([])
+        setNotice(mail_sent === false ? '回复已保存，邮件通知发送失败。' : '')
+        if (mail_sent === false) toast.warning('回复已保存，邮件通知发送失败')
+        else toast.success('已发送回复')
       },
     )
   }
@@ -186,9 +195,9 @@ function Conversation({
       size="wide"
       title={'工单 #' + record.id + ' · ' + record.subject}
       description=""
-      dirty={!!draft}
+      dirty={!!draft || images.length > 0}
       busy={busy}
-      blocked={operation.reviewRequired || actor == null}
+      blocked={operation.reviewRequired || actor == null || (images.length > 0 && !imageEnabled)}
       onClose={onClose}
       reloadNeeded={operation.reviewRequired || !!operation.error || !!liveError}
       reloadPreservesDraft
@@ -226,6 +235,7 @@ function Conversation({
                 <time>{date(m.created_at)}</time>
               </div>
               <p className="whitespace-pre-wrap text-sm leading-6">{String(m.message)}</p>
+              <TicketMessageImages images={m.images} linkedImages={m.linked_images} origin={api.config.apiOrigin || window.location.origin}/>
             </li>
           )
         })}
@@ -259,6 +269,7 @@ function Conversation({
               operation.clearVerified()
             }}
           />
+          <TicketImageUploader value={images} onChange={setImages} onBusy={setUploading} upload={file=>uploadTicketImage(api,file)} origin={api.config.apiOrigin || window.location.origin} enabled={imageEnabled} busy={uploading} disabled={operation.busy || operation.reviewRequired || actor == null}/>
         </div>
       }
       {notice && (

@@ -1,3 +1,4 @@
+import type { CaptchaRequestFields } from '@/lib/captcha'
 export type RecordData = Record<string, unknown>
 export interface Connection {
   apiOrigin: string
@@ -18,6 +19,9 @@ export interface PageData {
   current_page: number
   per_page: number
   last_page: number
+}
+export class TwoFactorRequired extends Error {
+  constructor(public challenge: string) { super('需要双重验证') }
 }
 export class ApiError extends Error {
   constructor(
@@ -225,8 +229,19 @@ export class XboardApi {
     await this.list('server/group/fetch')
     return { email: result.email }
   }
-  async login(email: string, password: string) {
-    const result = await this.request('/api/v2/passport/auth/login', { email, password })
+  async login(email: string, password: string, captcha: CaptchaRequestFields = {}) {
+    const result = await this.request('/api/v2/passport/auth/login', { email, password, ...captcha })
+    if (isRecord(result) && result.requires_two_factor === true) {
+      if (typeof result.two_factor_token !== 'string' || !result.two_factor_token.trim()) throw new ApiError('双重验证凭证无效')
+      throw new TwoFactorRequired(result.two_factor_token)
+    }
+    return this.acceptLogin(result)
+  }
+  async loginTwoFactor(challenge: string, code: string) {
+    const result = await this.request('/api/v2/passport/auth/loginTwoFactor', { two_factor_token: challenge, code })
+    return this.acceptLogin(result)
+  }
+  private async acceptLogin(result: unknown) {
     if (
       !isRecord(result) ||
       typeof result.auth_data !== 'string' ||

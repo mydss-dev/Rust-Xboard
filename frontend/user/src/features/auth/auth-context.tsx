@@ -2,15 +2,16 @@ import { createContext, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import type { SubscribeInfo, UserInfo } from '@/lib/api/types';
-import { login as loginRequest, logout as logoutRequest, type LoginInput } from '@/lib/api/services/auth';
+import { login as loginRequest, logout as logoutRequest, type LoginInput, loginTwoFactor as loginTwoFactorRequest } from '@/lib/api/services/auth';
 import { getSubscribeInfo, getUserInfo } from '@/lib/api/services/user';
+import type { CaptchaRequestFields } from '@/lib/captcha';
 import { tokenStorage } from '@/lib/storage';
 
 export const accountKeys = { user: ['account', 'user'] as const, subscribe: ['account', 'subscribe'] as const };
 type AuthContextValue = {
   token: string | null; user: UserInfo | null; subscribe: SubscribeInfo | null;
   hydrated: boolean; accountError: boolean; refreshAccount: () => Promise<void>;
-  login: (values: LoginInput) => Promise<void>; logout: () => void;
+  login: (values: LoginInput & CaptchaRequestFields) => Promise<void>; completeTwoFactor: (challenge: string, code: string) => Promise<void>; adoptSession: () => Promise<void>; logout: () => void;
 };
 const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -25,19 +26,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       queryClient.invalidateQueries({ queryKey: accountKeys.subscribe }),
     ]);
   }
+  async function adoptSession() {
+    const current = tokenStorage.get();
+    if (!current) throw new Error('登录凭证无效');
+    queryClient.clear();
+    setToken(current);
+  }
   return <AuthContext.Provider value={{
     token, user: token ? user.data ?? null : null, subscribe: token ? subscribe.data ?? null : null,
     hydrated: !token || (!user.isPending && !subscribe.isPending),
     accountError: !!token && (user.isError || subscribe.isError), refreshAccount,
     async login(values) {
-      const response = await loginRequest(values);
-      queryClient.clear();
-      setToken(('auth_data' in response ? response.auth_data : tokenStorage.get()) ?? null);
-      await Promise.all([
-        queryClient.fetchQuery({ queryKey: accountKeys.user, queryFn: getUserInfo }),
-        queryClient.fetchQuery({ queryKey: accountKeys.subscribe, queryFn: getSubscribeInfo }),
-      ]);
+      await loginRequest(values);
+      await adoptSession();
     },
+    async completeTwoFactor(challenge, code) {
+      await loginTwoFactorRequest(challenge, code);
+      await adoptSession();
+    },
+    adoptSession,
     logout() {
       void logoutRequest();
       setToken(null);

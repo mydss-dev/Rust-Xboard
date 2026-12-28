@@ -1,7 +1,8 @@
+import { AdminTwoFactorDialog } from '@/features/admin-two-factor'
 import { useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
-import { LogOut, UserRound } from 'lucide-react'
+import { LogOut, UserRound, ShieldCheck } from 'lucide-react'
 import { useSession } from '@/app/session'
 import { Button } from '@/components/ui/button'
 import { EditorDialog } from '@/components/editor-dialog'
@@ -13,6 +14,7 @@ import { isRecord } from '@/api/client'
 export function AccountMenu() {
   const { api, profile, logout } = useSession()
   const [open, setOpen] = useState(false)
+  const [twoFactor, setTwoFactor] = useState(false)
   const info = useQuery({
     queryKey: ['account-profile'],
     queryFn: ({ signal }) => api.request('/api/v2/user/info', undefined, { signal }),
@@ -53,6 +55,7 @@ export function AccountMenu() {
               <UserRound size={16} />
               个人资料
             </DropdownMenu.Item>
+            <DropdownMenu.Item className={itemClass} onSelect={()=>setTwoFactor(true)}><ShieldCheck size={16}/>双重验证</DropdownMenu.Item>
             <DropdownMenu.Item className={itemClass} onSelect={logout}>
               <LogOut size={16} />
               退出登录
@@ -60,6 +63,7 @@ export function AccountMenu() {
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
+      {twoFactor && <AdminTwoFactorDialog onClose={()=>setTwoFactor(false)}/>}
       {open && (
         <EditorDialog
           title="个人资料"

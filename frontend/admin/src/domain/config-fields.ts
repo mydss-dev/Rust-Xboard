@@ -45,7 +45,9 @@ const booleans: Record<string, string> = {
   safe_mode_enable: '安全模式',
   email_whitelist_enable: '启用邮箱白名单',
   email_gmail_limit_enable: '限制 Gmail 别名注册',
-  captcha_enable: '启用人机验证',
+  captcha_enable: '启用用户人机验证',
+  admin_captcha_enable: '管理员人机验证',
+  ticket_image_upload_enable: '工单图片上传',
   register_limit_by_ip_enable: '限制同 IP 注册',
   password_limit_enable: '限制登录失败次数',
 }
@@ -198,6 +200,23 @@ for (const key of ['singbox', 'clash', 'clashmeta', 'stash', 'surge', 'surfboard
     hint:
       '变量不替换；保存时去除首尾空白。' + (key === 'singbox' ? 'Sing-box 会格式化 JSON。' : ''),
   })
+add('ticket_image_retention_days', '工单图片保留天数', 'number', {
+  min: 0,
+  max: 3650,
+  integer: true,
+  help: '设为 0 时不自动清理。',
+})
+export const maskedSecret = '••••••••'
+// Exact Rust is_secret_setting_key contract. A site/public key is not a secret.
+export const maskedConfigKeys = new Set([
+  'server_token',
+  'email_password',
+  'telegram_bot_token',
+  'telegram_webhook_secret',
+  'recaptcha_key',
+  'recaptcha_v3_secret_key',
+  'turnstile_secret_key',
+])
 const readonlyKeys = new Set(['frontend_admin_path', 'recaptcha_enable', 'frontend_theme'])
 add('recaptcha_enable', '旧版验证码开关（兼容回显）', 'boolean')
 export const configSensitive = (key: string) =>
@@ -207,6 +226,9 @@ export function configField(key: string, value: unknown): FieldSpec {
     ? {
         ...specs[key],
         kind: key === 'email_password' ? 'password' : specs[key].kind,
+        ...(maskedConfigKeys.has(key)
+          ? { autoComplete: 'new-password', help: '保留原值不修改；清空会清除已保存的密钥。' }
+          : {}),
         disabled: readonlyKeys.has(key),
         hint: readonlyKeys.has(key)
           ? key === 'recaptcha_enable'
@@ -251,6 +273,10 @@ export function validateConfigValue(key: string, value: unknown, original: unkno
   if (field.kind === 'boolean' && ![true, false, 0, 1, '0', '1'].includes(value as never))
     throw Error(`${field.label}需要是或否`)
   const parsed = parseDraft({ [key]: value }, [field])[key]
+  if (maskedConfigKeys.has(key) && parsed === maskedSecret) {
+    if (typeof original !== 'string' || !original.trim()) throw Error(field.label + '未配置')
+    return maskedSecret
+  }
   if (key === 'secure_path' && (typeof parsed !== 'string' || !/^[A-Za-z0-9_-]{8,}$/.test(parsed)))
     throw Error('管理安全路径至少 8 位，只能包含字母、数字、下划线或连字符')
   if (

@@ -24,6 +24,6 @@ execFileSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js')
 for (const file of ['_worker.js', '_headers', '_redirects']) {
   copyFileSync(path.join(root, 'cloudflare', file), path.join(root, 'dist', file))
 }
-const paths = ['/api/v1', '/api/v2/server', subscription]
+const paths = ['/api/v1', '/api/v2/server', '/uploads/ticket', subscription]
 writeFileSync(path.join(root, 'dist/_routes.json'), JSON.stringify({ version: 1, include: [...paths.flatMap(route => [route, route + '/*']), '/ws'], exclude: [] }))
 console.log('Built production frontend and preserved API, subscription and WebSocket routes.')

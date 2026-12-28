@@ -24,6 +24,7 @@ import {
   SlidersHorizontal,
   Wrench,
   Banknote,
+  Scale,
   ChartSpline,
   Mail,
   Files,
@@ -65,6 +66,7 @@ export const navigation: NavigationSection[] = [
     items: [
       ['/plans', '套餐管理', Package],
       ['/orders', '订单管理', ReceiptText],
+      ['/reconciliation', '支付对账', Scale],
     ],
   },
   {

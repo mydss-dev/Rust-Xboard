@@ -311,3 +311,17 @@ it('does not claim closure succeeded if concurrent messages were appended during
     .mockResolvedValueOnce(json({ ...after, status: 1 }))
   await expect(closeTicket(api(f), record)).rejects.toThrow('关闭状态或对话')
 })
+
+it('preserves uploaded images and verifies the actual reply attachment and mail result', async () => {
+  const url = '/uploads/ticket/' + 'a'.repeat(32) + '.jpg'
+  const saved = { ...after, messages: [raw.messages[0], { ...after.messages[1], images: [url] }] }
+  for (const mail_sent of [true, false, null]) {
+    const f = vi.fn().mockResolvedValueOnce(json(raw)).mockResolvedValueOnce(json({mail_sent})).mockResolvedValueOnce(json(saved))
+    const result = await replyTicket(api(f), record, 99, response, [url])
+    expect(result.mail_sent).toBe(mail_sent)
+    expect(JSON.parse(f.mock.calls[1][1].body)).toEqual({id: 5, message:response, images:[url]})
+    expect((result.messages as any[])[1].images).toEqual([url])
+  }
+  const f = vi.fn().mockResolvedValueOnce(json(raw)).mockResolvedValueOnce(json({mail_sent:true})).mockResolvedValueOnce(json(after))
+  await expect(replyTicket(api(f), record, 99, response, [url])).rejects.toThrow()
+})

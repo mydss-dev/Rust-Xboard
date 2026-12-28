@@ -7,7 +7,10 @@ export default {
     const machineRoute = pathname === '/api/v2/server' || pathname.startsWith('/api/v2/server/');
     const subscriptionRoute = subscription && (pathname === subscription || pathname.startsWith(subscription + '/'));
     const websocketRoute = pathname === '/ws';
-    if (!apiRoute && !machineRoute && !subscriptionRoute && !websocketRoute) return env.ASSETS.fetch(request);
+    const imageRoute = /^\/uploads\/ticket\/[a-f0-9]{32}\.(?:png|jpe?g|gif|webp)$/i.test(pathname);
+    if (pathname.startsWith('/uploads/ticket/') && !imageRoute) return new Response('Not found', {status:404})
+    if (imageRoute && !['GET', 'HEAD'].includes(request.method)) return new Response('Method not allowed', {status:405});
+    if (!apiRoute && !machineRoute && !subscriptionRoute && !websocketRoute && !imageRoute) return env.ASSETS.fetch(request);
     if (!env.XBOARD_API_BASE) return Response.json({ status: 'fail', message: '后端地址尚未配置' }, { status: 503 });
     const upstream = new URL(env.XBOARD_API_BASE);
     upstream.pathname = subscription && pathname === subscription + '/' ? subscription : pathname;

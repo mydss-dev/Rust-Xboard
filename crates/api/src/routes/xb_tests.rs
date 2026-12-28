@@ -325,6 +325,19 @@ async fn check_web(s: &AppState) {
         .set("subscribe_url", json!("https://sub.example.org"))
         .await
         .unwrap();
+    // Explicit fixture switches: cover registration without a mail code and
+    // real image upload, not production configuration.
+    for (key, value) in [
+        ("email_verify", false),
+        ("invite_force", false),
+        ("captcha_enable", false),
+        ("admin_captcha_enable", false),
+        ("stop_register", false),
+        ("admin_two_factor_enabled", false),
+        ("ticket_image_upload_enable", true),
+    ] {
+        c.settings.set(key, json!(value)).await.unwrap();
+    }
     let password = Uuid::new_v4().to_string();
     let hash = xboard_core::crypto::password::hash_password_argon2_async(&password)
         .await
@@ -401,6 +414,16 @@ async fn check_web(s: &AppState) {
     }
 
     if std::env::var("XB_BROWSER").as_deref() == Ok("1") {
+        // Synthetic cancelled order and reconciliation entries. The browser
+        // marks these records only; there is no payment provider or refund call.
+        let payment_id: i64 = sqlx::query_scalar("INSERT INTO v2_payment(uuid,payment,name,enable,handling_fee_fixed,handling_fee_percent_bps) VALUES($1,'EPay','Fixture fee quote only',true,100,250) RETURNING id")
+            .bind(Uuid::new_v4().to_string()).fetch_one(&c.db).await.unwrap();
+        let order_id: i64 = sqlx::query_scalar("INSERT INTO v2_order(user_id,plan_id,type,period,trade_no,total_amount,status,handling_amount,discount_amount,balance_amount,surplus_amount,surplus_credit) VALUES(91,9,3,'monthly','xb-reconciliation-fixture',1234,2,150,200,100,300,20) RETURNING id")
+            .fetch_one(&c.db).await.unwrap();
+        for callback in ["xb-fixture-confirm", "xb-fixture-refund"] {
+            sqlx::query("INSERT INTO v2_payment_reconciliation(order_id,trade_no,user_id,payment_id,callback_no,paid_amount,order_status,reason) VALUES($1,'xb-reconciliation-fixture',91,$2,$3,1234,2,'late_payment_after_cancel')")
+                .bind(order_id).bind(payment_id).bind(callback).execute(&c.db).await.unwrap();
+        }
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
@@ -426,5 +449,13 @@ async fn check_web(s: &AppState) {
         .unwrap();
         server.abort();
         assert!(status.success(), "browser flow failed");
+        let rows: Vec<(String, String)> = sqlx::query_as("SELECT callback_no,status FROM v2_payment_reconciliation WHERE order_id=$1 ORDER BY callback_no")
+            .bind(order_id).fetch_all(&c.db).await.unwrap();
+        assert_eq!(rows, vec![("xb-fixture-confirm".to_owned(), "confirmed".to_owned()), ("xb-fixture-refund".to_owned(), "refunded".to_owned())]);
+        assert_eq!(sqlx::query_scalar::<_, i16>("SELECT status FROM v2_order WHERE id=$1").bind(order_id).fetch_one(&c.db).await.unwrap(), 2);
+        assert_eq!(sqlx::query_scalar::<_, i64>("SELECT balance FROM v2_user WHERE id=91").fetch_one(&c.db).await.unwrap(), 1500);
+        assert_eq!(c.settings.get_string("email_password", "").await.unwrap(), "fixture-smtp-password");
+        let channel: (String, bool) = sqlx::query_as("SELECT config->>'key',enable FROM v2_payment WHERE name='XB fixture masked channel'").fetch_one(&c.db).await.unwrap();
+        assert_eq!(channel, ("fixture-payment-key-v2".to_owned(), false));
     }
 }

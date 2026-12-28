@@ -10,15 +10,16 @@ import {
   navigationLabel,
 } from '../src/app/navigation'
 
-it('retains twenty-one core sidebar destinations plus overview, with optional pages mapped to their parent', () => {
+it('retains twenty-two core sidebar destinations plus overview, with optional pages mapped to their parent', () => {
   const paths = navigation.flatMap((group) => group.items.map(([path]) => path))
-  expect(new Set(paths).size).toBe(21)
+  expect(new Set(paths).size).toBe(22)
   expect(paths).toEqual(
     expect.arrayContaining([
       '/users',
       '/nodes',
       '/plans',
       '/orders',
+      '/reconciliation',
       '/settings',
       '/plugins',
       '/audit',
@@ -41,6 +42,7 @@ it('retains twenty-one core sidebar destinations plus overview, with optional pa
   )
   expect(sectionForPath('/plans')).toBe('subscriptions')
   expect(sectionForPath('/orders')).toBe('subscriptions')
+  expect(sectionForPath('/reconciliation')).toBe('subscriptions')
   expect(sectionForPath('/coupons')).toBe('marketing')
   expect(sectionForPath('/statistics/revenue')).toBe('statistics')
   expect(sectionForPath('/statistics/traffic')).toBe('statistics')
@@ -52,6 +54,7 @@ it('retains twenty-one core sidebar destinations plus overview, with optional pa
       '/tickets',
       '/plans',
       '/orders',
+      '/reconciliation',
       '/coupons',
       '/gift-cards',
       '/nodes',

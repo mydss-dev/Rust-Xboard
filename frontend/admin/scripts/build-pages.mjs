@@ -61,7 +61,7 @@ export async function packagePages(directory = 'dist', env = settingsEnvironment
     join(directory, '_routes.json'),
     JSON.stringify({
       version: 1,
-      include: ['/api/v2', '/api/v2/*', '/monitor', '/monitor/*'],
+      include: ['/api/v1/guest/comm/config', '/api/v2', '/api/v2/*', '/monitor', '/monitor/*', '/uploads/ticket/*'],
       exclude: [],
     }),
   )

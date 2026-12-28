@@ -38,6 +38,10 @@ const Nodes = lazyRouteComponent(() => import('@/features/nodes'), 'Nodes')
 const Plans = lazyRouteComponent(() => import('@/features/plans'), 'Plans')
 const Machines = lazyRouteComponent(() => import('@/features/machines'), 'Machines')
 const Payments = lazyRouteComponent(() => import('@/features/payments'), 'Payments')
+const Reconciliation = lazyRouteComponent(
+  () => import('@/features/reconciliation'),
+  'Reconciliation',
+)
 const ContentPage = lazyRouteComponent(() => import('@/features/content'), 'ContentPage')
 const PagedList = lazyRouteComponent(() => import('@/features/paged-list'), 'PagedList')
 const ResourcePage = lazyRouteComponent(() => import('@/features/resource'), 'ResourcePage')
@@ -120,6 +124,7 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/plans', component: Plans }),
   createRoute({ getParentRoute: () => root, path: '/machines', component: Machines }),
   createRoute({ getParentRoute: () => root, path: '/payments', component: Payments }),
+  createRoute({ getParentRoute: () => root, path: '/reconciliation', component: Reconciliation }),
   createRoute({
     getParentRoute: () => root,
     path: '/notices',

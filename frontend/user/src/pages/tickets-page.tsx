@@ -1,3 +1,7 @@
+import { isWaitingTicket } from '@/lib/api/ticket-images'
+import { TicketImageUploader, TicketMessageImages } from '@/components/ticket-images'
+import { appConfig } from '@/lib/config'
+import { getTicketImageEnabled, uploadTicketImage } from '@/lib/api/services/tickets'
 import { useSearchParams } from 'react-router-dom'
 import { useAppNavigation,usePageState } from '@/features/navigation/navigation-context'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -44,8 +48,8 @@ const levelOptions: Array<{ value: TicketLevel; label: string }> = [
 ]
 
 const replyStatusMap: Record<number, { label: string; variant: 'success' | 'warning'; summary: string }> = {
-  0: { label: '已回复', variant: 'success', summary: '最近一条消息已得到处理或答复' },
-  1: { label: '待回复', variant: 'warning', summary: '当前仍在等待客服继续处理' },
+  1: { label: '已回复', variant: 'success', summary: '最近一条消息已得到处理或答复' },
+  0: { label: '待回复', variant: 'warning', summary: '当前仍在等待客服继续处理' },
 }
 
 function sortTicketsByUpdatedAt(tickets: TicketItem[]) {
@@ -56,7 +60,7 @@ function getReplyStatus(ticket: TicketItem | TicketDetail) {
   if (ticket.status === 1) {
     return {label:'已关闭',variant:'secondary' as const}
   }
-  return replyStatusMap[ticket.reply_status] ?? replyStatusMap[1]
+  return replyStatusMap[ticket.reply_status] ?? replyStatusMap[0]
 }
 
 function updateTicketInList(tickets: TicketItem[] | undefined, ticketId: number, updater: (ticket: TicketItem) => TicketItem) {
@@ -64,7 +68,7 @@ function updateTicketInList(tickets: TicketItem[] | undefined, ticketId: number,
   return sortTicketsByUpdatedAt(tickets.map((ticket) => (ticket.id === ticketId ? updater(ticket) : ticket)))
 }
 
-function appendReplyToDetail(detail: TicketDetail | undefined, message: string, createdAt: number) {
+function appendReplyToDetail(detail: TicketDetail | undefined, message: string, createdAt: number, images: string[]) {
   if (!detail) return detail
 
   return {
@@ -75,6 +79,7 @@ function appendReplyToDetail(detail: TicketDetail | undefined, message: string, 
       ...detail.message,
       {
         message,
+        images,
         created_at: createdAt,
         is_me: true,
       },
@@ -105,14 +110,24 @@ export function TicketsPage() {
   const ticketParam=params.get('ticket')
   const routeTicketId=ticketParam&&/^\d+$/.test(ticketParam)?Number(ticketParam):null
   const mobileDetailOpen=isMobile&&routeTicketId!=null
-  const setMobileDetailOpen=(open:boolean)=>{if(!open){setReplyMessage('');back()}}
-  const openConversation=(id:number)=>{setSelectedTicketId(id);setReplyMessage('');if(isMobile)setParams(current=>{const next=new URLSearchParams(current);next.set('ticket',String(id));return next})}
+  const setMobileDetailOpen=(open:boolean)=>{if(!open&&!replyUploading&&!replyTicketMutation.isPending){setReplyMessage('');setReplyImages([]);back()}}
+  const openConversation=(id:number)=>{if(replyUploading||replyTicketMutation.isPending)return;setSelectedTicketId(id);setReplyMessage('');setReplyImages([]);if(isMobile)setParams(current=>{const next=new URLSearchParams(current);next.set('ticket',String(id));return next})}
   const [selectedTicketId, setSelectedTicketId] = usePageState<number | null>('selected-ticket',null)
   const [createOpen, setCreateOpen] = useState(false)
   const [newSubject, setNewSubject] = useState('')
   const [newLevel, setNewLevel] = useState<TicketLevel>('0')
   const [newMessage, setNewMessage] = useState('')
   const [replyMessage, setReplyMessage] = useState('')
+  const [newImages, setNewImages] = useState<string[]>([])
+  const [replyImages, setReplyImages] = useState<string[]>([])
+  const [newUploading, setNewUploading] = useState(false)
+  const [replyUploading, setReplyUploading] = useState(false)
+  const imageConfig = useQuery({queryKey: ['ticket-image-enabled'], queryFn: getTicketImageEnabled})
+  const imageEnabled = imageConfig.isSuccess && imageConfig.data
+  const selectedTicketRef=useRef(selectedTicketId)
+  selectedTicketRef.current=selectedTicketId
+  useEffect(()=>setReplyImages([]),[selectedTicketId])
+  const imageOrigin = new URL(appConfig.apiBaseUrl, window.location.origin).origin
   const [closeConfirmOpen, setCloseConfirmOpen] = useState(false)
   const conversationRef = useRef<HTMLDivElement | null>(null)
   const backRef = useRef<HTMLButtonElement | null>(null)
@@ -150,7 +165,7 @@ export function TicketsPage() {
           case 'closed':
             return ticket.status === 1
           case 'pending':
-            return ticket.status === 0 && ticket.reply_status === 1
+            return isWaitingTicket(ticket)
           default:
             return true
         }
@@ -174,6 +189,7 @@ export function TicketsPage() {
       setNewSubject('')
       setNewLevel('0')
       setNewMessage('')
+      setNewImages([])
       await queryClient.invalidateQueries({ queryKey: ['tickets'] })
     },
     onError: (error) => {
@@ -182,7 +198,7 @@ export function TicketsPage() {
   })
 
   const replyTicketMutation = useMutation({
-    mutationFn: ({ id, message }: { id: number; message: string }) => replyTicket(id, message),
+    mutationFn: ({ id, message, images }: { id: number; message: string; images: string[] }) => replyTicket(id, message, images),
     onSuccess: (_data, variables) => {
       const now = Math.floor(Date.now() / 1000)
 
@@ -192,13 +208,14 @@ export function TicketsPage() {
         updated_at: now,
       })))
 
-      queryClient.setQueryData<TicketDetail | undefined>(['ticket-detail', variables.id], (current) => appendReplyToDetail(current, variables.message, now))
+      queryClient.setQueryData<TicketDetail | undefined>(['ticket-detail', variables.id], (current) => appendReplyToDetail(current, variables.message, now, variables.images))
 
       void queryClient.invalidateQueries({ queryKey: ['tickets'], refetchType: 'inactive' })
       void queryClient.invalidateQueries({ queryKey: ['ticket-detail', variables.id], refetchType: 'inactive' })
 
       toast.success('工单回复已提交')
       setReplyMessage('')
+      setReplyImages([])
       replyTextareaRef.current?.focus()
     },
     onError: (error) => {
@@ -266,9 +283,10 @@ export function TicketsPage() {
     container.scrollTop = container.scrollHeight
   }, [detail?.id, detail?.message?.length])
 
-  const pendingCount = tickets.filter((ticket) => ticket.status === 0 && ticket.reply_status === 1).length
+  const pendingCount = tickets.filter((ticket) => isWaitingTicket(ticket)).length
 
   function handleCreateTicket() {
+    if (newUploading || createTicketMutation.isPending || (newImages.length > 0 && !imageEnabled)) return
     if (!newSubject.trim()) {
       toast.error('请输入工单主题')
       return
@@ -281,12 +299,14 @@ export function TicketsPage() {
 
     createTicketMutation.mutate({
       subject: newSubject.trim(),
-      level: newLevel,
+      level: Number(newLevel),
       message: newMessage.trim(),
+      ...(newImages.length ? {images:newImages} : {}),
     })
   }
 
   function handleReplyTicket() {
+    if (replyUploading || replyTicketMutation.isPending || (replyImages.length > 0 && !imageEnabled)) return
     if (!selectedTicketId) {
       toast.error('请先选择工单')
       return
@@ -297,7 +317,7 @@ export function TicketsPage() {
       return
     }
 
-    replyTicketMutation.mutate({ id: selectedTicketId, message: replyMessage.trim() })
+    replyTicketMutation.mutate({ id: selectedTicketId, message: replyMessage.trim(), images: replyImages })
   }
 
   function handleCloseTicket() {
@@ -318,16 +338,16 @@ export function TicketsPage() {
 
   const conversationContent = <>
             <header className='ticket-conversation-header'>
-              <Button ref={backRef} variant='ghost' size='icon' className='md:hidden shrink-0' aria-label='返回工单列表' onClick={()=>{setMobileDetailOpen(false);setReplyMessage('')}}><ArrowLeft className='size-5'/></Button>
+              <Button ref={backRef} variant='ghost' size='icon' className='md:hidden shrink-0' aria-label='返回工单列表' onClick={()=>setMobileDetailOpen(false)} disabled={replyUploading||replyTicketMutation.isPending}><ArrowLeft className='size-5'/></Button>
               <div className='min-w-0 flex-1'><h2 className='line-clamp-2 break-words text-[15px] font-semibold'>{detail?.subject??'工单详情'}</h2>{detail&&<p className='mt-1 text-xs text-muted-foreground'>#{detail.id} · {getReplyStatus(detail).label} · {levelOptions.find(i=>Number(i.value)===detail.level)?.label??'普通'}优先级</p>}</div>
               <Button variant='ghost' size='icon' aria-label='刷新详情' disabled={detailQuery.isFetching||!selectedTicketId} onClick={()=>void detailQuery.refetch()}><RefreshCw className='size-4'/></Button>
               {detail?.status===0&&<Button variant='ghost' size='icon' aria-label='关闭工单' onClick={()=>setCloseConfirmOpen(true)}><X className='size-4'/></Button>}
             </header>
             <div ref={messageListRef} className='ticket-messages' aria-label='消息记录' aria-busy={detailQuery.isFetching}>
-              {detailQuery.isPending&&selectedTicketId?<p className='text-sm text-muted-foreground' role='status'>正在加载会话…</p>:detailQuery.isError?<div role='alert' className='text-sm'>会话加载失败<Button variant='ghost' onClick={()=>void detailQuery.refetch()}>重试</Button></div>:detail?detail.message.length?detail.message.map((message,index)=><article key={message.id??index} className={'ticket-message '+(message.is_me?'is-me':'')}><p className='mb-1 text-[11px] text-muted-foreground'>{message.is_me?'我':'客服'} · {formatDateTime(message.created_at)}</p><div className='ticket-bubble'>{message.message}</div></article>):<p className='text-sm text-muted-foreground'>暂无消息</p>:<p className='text-sm text-muted-foreground'>选择一条工单查看会话</p>}
+              {detailQuery.isPending&&selectedTicketId?<p className='text-sm text-muted-foreground' role='status'>正在加载会话…</p>:detailQuery.isError?<div role='alert' className='text-sm'>会话加载失败<Button variant='ghost' onClick={()=>void detailQuery.refetch()}>重试</Button></div>:detail?detail.message.length?detail.message.map((message,index)=><article key={message.id??index} className={'ticket-message '+(message.is_me?'is-me':'')}><p className='mb-1 text-[11px] text-muted-foreground'>{message.is_me?'我':'客服'} · {formatDateTime(message.created_at)}</p><div className='ticket-bubble'>{message.message}<TicketMessageImages images={message.images} linkedImages={message.linked_images} origin={imageOrigin}/></div></article>):<p className='text-sm text-muted-foreground'>暂无消息</p>:<p className='text-sm text-muted-foreground'>选择一条工单查看会话</p>}
             </div>
             {detail&&<div className='ticket-composer'>
-              {detail.status===0?<><textarea ref={replyTextareaRef} value={replyMessage} onChange={e=>setReplyMessage(e.target.value)} onKeyDown={handleReplyKeyDown} aria-label='回复内容' placeholder='输入回复…' rows={1} disabled={replyTicketMutation.isPending} /><Button size='icon' aria-label='发送回复' onClick={handleReplyTicket} disabled={replyTicketMutation.isPending||!replyMessage.trim()}><Send className='size-5'/></Button><span className='ticket-keyboard-hint'>Ctrl / ⌘ + Enter 发送</span></>:<p className='py-2 text-center text-sm text-muted-foreground'>工单已关闭</p>}
+              {detail.status===0?<><TicketImageUploader value={replyImages} onChange={urls=>{if(selectedTicketRef.current===selectedTicketId)setReplyImages(urls)}} onBusy={setReplyUploading} upload={uploadTicketImage} enabled={imageEnabled} busy={replyUploading} origin={imageOrigin} disabled={replyTicketMutation.isPending}/><textarea ref={replyTextareaRef} value={replyMessage} onChange={e=>setReplyMessage(e.target.value)} onKeyDown={handleReplyKeyDown} aria-label='回复内容' placeholder='输入回复…' rows={1} disabled={replyTicketMutation.isPending} /><Button size='icon' aria-label='发送回复' onClick={handleReplyTicket} disabled={replyTicketMutation.isPending||replyUploading||!replyMessage.trim()||(replyImages.length>0&&!imageEnabled)}><Send className='size-5'/></Button><span className='ticket-keyboard-hint'>Ctrl / ⌘ + Enter 发送</span></>:<p className='py-2 text-center text-sm text-muted-foreground'>工单已关闭</p>}
             </div>}
   </>
   return (
@@ -347,7 +367,7 @@ export function TicketsPage() {
           {isMobile?<Dialog open={mobileDetailOpen} onOpenChange={setMobileDetailOpen}><DialogContent ref={conversationRef} className='ticket-conversation ticket-mobile-conversation' showCloseButton={false} onOpenAutoFocus={event=>{event.preventDefault();backRef.current?.focus()}} onCloseAutoFocus={event=>{event.preventDefault();document.querySelector<HTMLButtonElement>('.ticket-list-row.is-selected')?.focus()}}><DialogTitle className='sr-only'>工单会话</DialogTitle><DialogDescription className='sr-only'>查看消息并回复工单</DialogDescription>{conversationContent}</DialogContent></Dialog>:<div ref={conversationRef} className='ticket-conversation' aria-label='工单会话'>{conversationContent}</div>}
         </div>
       </div>
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={open=>{if(!newUploading)setCreateOpen(open)}}>
         <DialogContent className='border-border bg-card shadow-2xl shadow-slate-200/70 dark:border-border dark:bg-card dark:shadow-black/30'>
           <DialogHeader>
             <DialogTitle>新建工单</DialogTitle>
@@ -386,9 +406,10 @@ export function TicketsPage() {
                 className='min-h-36 w-full rounded-3xl border border-border bg-background/85 px-4 py-3 text-sm text-foreground outline-none transition focus:border-primary/40 focus:ring-2 focus:ring-primary/10 dark:border-border/70 dark:bg-card dark:text-foreground'
               />
             </div>
+            <TicketImageUploader value={newImages} onChange={setNewImages} onBusy={setNewUploading} upload={uploadTicketImage} enabled={imageEnabled} busy={newUploading} origin={imageOrigin} disabled={createTicketMutation.isPending}/>
             <div className='flex flex-col gap-3 sm:flex-row'>
-              <Button className='w-full sm:w-auto' onClick={handleCreateTicket} disabled={createTicketMutation.isPending}>{createTicketMutation.isPending ? '提交中...' : '提交工单'}</Button>
-              <Button variant='outline' className='w-full bg-card sm:w-auto dark:bg-transparent' onClick={() => setCreateOpen(false)}>取消</Button>
+              <Button className='w-full sm:w-auto' onClick={handleCreateTicket} disabled={createTicketMutation.isPending||newUploading||(newImages.length>0&&!imageEnabled)}>{createTicketMutation.isPending ? '提交中...' : '提交工单'}</Button>
+              <Button variant='outline' className='w-full bg-card sm:w-auto dark:bg-transparent' disabled={newUploading} onClick={() => setCreateOpen(false)}>取消</Button>
             </div>
           </div>
         </DialogContent>

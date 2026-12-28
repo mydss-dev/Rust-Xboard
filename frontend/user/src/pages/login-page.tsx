@@ -1,3 +1,5 @@
+import { useAuthConfig } from '@/features/auth/use-auth-config'
+import { CaptchaWidget } from '@/components/captcha-widget'
 import { useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -15,7 +17,7 @@ import {
 } from '@/components/ui/field'
 import { useAuth } from '@/features/auth/auth-context'
 import { appConfig } from '@/lib/config'
-import { loginSchema, type LoginInput } from '@/lib/api/services/auth'
+import { loginSchema, TwoFactorRequired, type LoginInput } from '@/lib/api/services/auth'
 
 function getErrorMessage(error: unknown, fallback: string) {
   if (typeof error === 'object' && error !== null) {
@@ -35,7 +37,10 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 export function LoginPage() {
   const navigate = useNavigate()
-  const { login } = useAuth()
+  const auth = useAuthConfig()
+  const { login, completeTwoFactor } = useAuth()
+  const [challenge, setChallenge] = useState<string | null>(null)
+  const [code,setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -51,17 +56,28 @@ export function LoginPage() {
     setPending(true)
     setError(null)
     try {
-      await login(values)
+      await login({...values, ...await auth.tokenFields()})
       navigate('/dashboard')
     } catch (err) {
+      if(err instanceof TwoFactorRequired){ setChallenge(err.challenge); form.setValue('password',''); return }
       setError(getErrorMessage(err, '登录失败，请检查接口配置'))
     } finally {
+      auth.ref.current?.reset()
       setPending(false)
     }
   })
 
+  if(challenge) return <form className='flex flex-col gap-5' onSubmit={async event=>{event.preventDefault();setPending(true);setError(null);try{await completeTwoFactor(challenge, code.trim());navigate('/dashboard')}catch(err){setError(getErrorMessage(err,'验证失败'))}finally{setPending(false);setCode('')}}}>
+    <h1 className='text-2xl font-semibold'>双重验证</h1>
+    <label htmlFor='two-factor-code'>验证码或恢复码</label>
+    <input id='two-factor-code' className='border rounded-lg px-3 py-2' autoComplete='one-time-code' required value={code} onChange={e=>setCode(e.target.value)}/>
+    {error && <FieldError>{error}</FieldError>}
+    <Button type='submit' disabled={pending || !code.trim()}>验证并登录</Button>
+    <Button type='button' variant='outline' disabled={pending} onClick={()=>{setChallenge(null);setCode('');setError(null)}}>返回登录</Button>
+  </form>
   return (
     <form className='flex flex-col gap-7' onSubmit={onSubmit}>
+      {auth.query.isError && <div role='alert'>认证配置加载失败 <Button type='button' variant='outline' onClick={()=>void auth.query.refetch()}>重试</Button></div>}
       <FieldGroup className='gap-6'>
         <div className='flex flex-col items-center gap-3 text-center'>
           <div className='space-y-2'>
@@ -83,6 +99,7 @@ export function LoginPage() {
           <Link to='/forgot-password' className='auth-forgot-password'>忘记密码？</Link>
         </Field>
 
+        <CaptchaWidget config={auth.captcha} ref={auth.ref} v3Action='login'/>
         {error ? (
           <FieldError className='rounded-2xl border border-destructive/15 bg-destructive/6 px-4 py-3 text-sm text-destructive shadow-none dark:border-destructive/20 dark:bg-destructive/10'>
             {error}
@@ -93,7 +110,7 @@ export function LoginPage() {
           <Button
             type='submit'
             className='h-12 w-full rounded-xl text-base'
-            disabled={pending}
+            disabled={pending || !auth.query.isSuccess}
           >
             {pending ? <LoaderCircle className='size-4 animate-spin' /> : <ArrowRight className='size-4 transition-transform group-hover/button:translate-x-0.5' />}
             {pending ? '登录中…' : '登录'}

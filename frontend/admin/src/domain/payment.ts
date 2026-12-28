@@ -5,6 +5,7 @@ import { configObject } from '@/domain/dynamic'
 import { toCents } from '@/domain/user'
 import { money } from '@/domain/format'
 import { requestValue } from '@/domain/request-text'
+import { maskedSecret } from '@/domain/config-fields'
 export const paymentKeys = [
   'name',
   'payment',
@@ -112,12 +113,56 @@ function validateGatewayConfig(method: string, submitted: RecordData) {
   if (isBTCPay && (!raw.endsWith('/') || url.username || url.password || url.search || url.hash))
     throw Error('BTCPay 服务地址须以 / 结尾，且不能包含账号、查询参数或片段')
 }
+// Match Rust canonical_payment_method / payment_secret_keys, not the broad UI sensitivity heuristic.
+const paymentSecrets: Record<string, readonly string[]> = {
+  AlipayF2F: ['private_key'],
+  EPay: ['key'],
+  Stripe: ['stripe_sk_live', 'stripe_webhook_key'],
+  BTCPay: ['btcpay_api_key', 'btcpay_webhook_key'],
+  Coinbase: ['coinbase_api_key', 'coinbase_webhook_key'],
+  CoinPayments: ['coinpayments_ipn_secret'],
+  MGate: ['mgate_app_secret'],
+}
+function canonicalPaymentMethod(method: unknown) {
+  const s = String(method ?? '')
+    .trim()
+    .toLowerCase()
+  if (
+    [
+      'stripe',
+      'stripecheckout',
+      'stripecredit',
+      'stripealipay',
+      'stripewepay',
+      'stripeall',
+    ].includes(s)
+  )
+    return 'Stripe'
+  if (s === 'alipay_f2f') return 'AlipayF2F'
+  return Object.keys(paymentSecrets).find((key) => key.toLowerCase() === s) ?? method
+}
+function paymentSecretKeys(method: unknown): readonly string[] {
+  const name = canonicalPaymentMethod(method)
+  return typeof name === 'string' && Object.hasOwn(paymentSecrets, name) ? paymentSecrets[name] : []
+}
 export function paymentPayload(original: RecordData, changes: RecordData, config: RecordData) {
   const payload = pick({ ...original, ...changes }, paymentKeys)
   payload.config = configObject(config)
   if (typeof payload.name !== 'string' || !payload.name.trim()) throw Error('显示名称不能为空')
   payload.name = payload.name.trim()
   if (typeof payload.payment !== 'string' || !payload.payment) throw Error('请选择支付网关')
+  // A literal placeholder on a new channel (or a changed driver) cannot restore a secret.
+  for (const key of paymentSecretKeys(payload.payment)) {
+    if ((payload.config as RecordData)[key] !== maskedSecret) continue
+    const prior = isRecord(original.config) ? original.config[key] : undefined
+    if (
+      original.id == null ||
+      canonicalPaymentMethod(original.payment) !== canonicalPaymentMethod(payload.payment) ||
+      typeof prior !== 'string' ||
+      !prior.trim()
+    )
+      throw Error(key + ' 未配置')
+  }
   validateGatewayConfig(payload.payment, payload.config as RecordData)
   if (!Object.keys(payload.config as RecordData).length) throw Error('网关配置不能为空')
   if (Object.hasOwn(changes, 'fixed_yuan'))
@@ -157,8 +202,38 @@ function normalize(row: RecordData) {
   return r
 }
 function verify(expected: RecordData, row: RecordData) {
-  const diff = equivalent(normalize(requestValue(expected) as RecordData), normalize(row))
-  if (diff.length) throw new ReadbackError(diff)
+  // Rust stores config JSON verbatim; the existing Laravel contract trims nested strings
+  // and converts blanks to null. Either complete representation must match, not a subset.
+  const rust = normalize(expected)
+  if (typeof rust.notify_domain === 'string' && !rust.notify_domain.trim())
+    rust.notify_domain = null
+  const legacy = normalize(requestValue(expected) as RecordData)
+  function differences(candidate: RecordData) {
+    const normalized: RecordData = {
+      ...candidate,
+      payment: canonicalPaymentMethod(expected.payment),
+    }
+    const actual = normalize(row)
+    const expectedConfig = { ...configObject(normalized.config) }
+    const actualConfig = { ...configObject(actual.config) }
+    normalized.config = expectedConfig
+    actual.config = actualConfig
+    // Successful acknowledgement + masked readback confirms presence, never exact credential content.
+    // Missing/unconfigured, unexpected public fields, and other config changes still fail verification.
+    for (const key of paymentSecretKeys(expected.payment)) {
+      const submitted = expectedConfig[key]
+      if (typeof submitted === 'string' && submitted.trim() && actualConfig[key] === maskedSecret)
+        expectedConfig[key] = maskedSecret
+      if (expectedConfig[key] === null && actualConfig[key] === '') actualConfig[key] = null
+      if (expectedConfig[key] === '' && actualConfig[key] === null) actualConfig[key] = ''
+    }
+    return equivalent(normalized, actual)
+  }
+  const diff = differences(rust)
+  if (!diff.length) return
+  const legacyDiff = differences(legacy)
+  if (legacyDiff.length)
+    throw new ReadbackError(legacyDiff.length < diff.length ? legacyDiff : diff)
 }
 export async function savePayment(
   api: XboardApi,
@@ -178,11 +253,12 @@ export async function savePayment(
       throw Error('支付配置已变化，请重新加载')
   }
   return verifiedMutation({
-    write: () =>
-      api.admin('payment/save', {
+    // Only the real boolean save acknowledgement may authorize masked readback.
+    write: async () =>
+      (await api.admin('payment/save', {
         ...payload,
         ...(original.id != null ? { id: original.id } : {}),
-      }),
+      })) === true,
     read: async (): Promise<RecordData> => {
       const rows = await api.list('payment/fetch'),
         matches =
@@ -192,7 +268,7 @@ export async function savePayment(
                 (r) =>
                   !before.some((p) => p.id === r.id) &&
                   r.name === requestValue(payload.name) &&
-                  r.payment === requestValue(payload.payment),
+                  r.payment === canonicalPaymentMethod(payload.payment),
               )
       if (matches.length !== 1) throw new ReadbackError(['无法唯一确认支付渠道'])
       return { ...matches[0], config: configObject(matches[0].config) }
