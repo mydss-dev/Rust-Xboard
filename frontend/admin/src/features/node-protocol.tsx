@@ -167,6 +167,7 @@ export function ProtocolFields({
   settings,
   allowKeyGeneration = false,
   allowShortIdGeneration = false,
+  managed = false,
   onChange,
   echAction,
 }: {
@@ -174,6 +175,7 @@ export function ProtocolFields({
   settings: RecordData
   allowKeyGeneration?: boolean
   allowShortIdGeneration?: boolean
+  managed?: boolean
   onChange: (settings: RecordData) => void
   echAction?: ReactNode
 }) {
@@ -252,16 +254,20 @@ export function ProtocolFields({
         options: vlessFlowOptions(settings.flow),
       })
   }
-  if (type === 'shadowsocks') {
+  // Managed Xboard-Node has no SIP003 inbound implementation. Only retain
+  // the control when an existing value needs to be explicitly cleared.
+  if (type === 'shadowsocks' && (!managed || (settings.plugin && settings.plugin !== 'none'))) {
     fields.push({
       key: 'plugin', label: '插件',
       options: [
         [settings.plugin === 'none' ? 'none' : '', '无'],
-        ['obfs', 'Simple Obfs'], ['v2ray-plugin', 'V2Ray Plugin'], ['gost-plugin', 'Gost Plugin'],
-        ['shadow-tls', 'Shadow TLS'], ['restls', 'ResTLS'], ['kcptun', 'KCPTun'],
+        ...(!managed ? [
+          ['obfs', 'Simple Obfs'], ['v2ray-plugin', 'V2Ray Plugin'], ['gost-plugin', 'Gost Plugin'],
+          ['shadow-tls', 'Shadow TLS'], ['restls', 'ResTLS'], ['kcptun', 'KCPTun'],
+        ] as [string, string][] : []),
       ],
     })
-    if (settings.plugin && settings.plugin !== 'none')
+    if (!managed && settings.plugin && settings.plugin !== 'none')
       fields.push({
         key: 'plugin_opts', label: '插件参数', required: true,
         placeholder: settings.plugin === 'obfs' || settings.plugin === 'obfs-local'
@@ -299,7 +305,7 @@ export function ProtocolFields({
   }
   if (type === 'tuic')
     fields.push({
-      key: 'version', label: '协议版本', kind: 'number', options: [['5', 'TUIC 5'], ['4', 'TUIC 4']],
+      key: 'version', label: '协议版本', kind: 'number', options: managed ? [['5', 'TUIC 5']] : [['5', 'TUIC 5'], ['4', 'TUIC 4']],
     }, {
       key: 'congestion_control',
       label: '拥塞控制',

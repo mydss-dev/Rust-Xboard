@@ -173,3 +173,20 @@ it('keeps required marks after a protocol field is filled without marking genera
   expect(html).not.toContain('Flow<span aria-hidden="true"> *</span>')
   expect(render('vless')).not.toContain('Brutal 上行（Mbps）')
 })
+
+it('only offers TUIC 5 for a machine-bound node without silently converting an existing version', () => {
+  const managed = (version: number) => renderToStaticMarkup(<ProtocolFields type="tuic" settings={{ ...protocolDefaults('tuic'), version }} managed onChange={() => {}} />)
+  expect(managed(5)).toContain('TUIC 5')
+  expect(managed(5)).not.toContain('TUIC 4')
+  expect(managed(4)).toContain('当前值：4')
+  expect(render('tuic')).toContain('TUIC 4')
+})
+
+it('hides unsupported SS plugin choices on managed nodes but allows clearing an existing value', () => {
+  const managed = (plugin: string) => renderToStaticMarkup(<ProtocolFields type="shadowsocks" settings={{ ...protocolDefaults('shadowsocks'), plugin }} managed onChange={() => {}} />)
+  expect(managed('')).not.toContain('aria-label="插件"')
+  expect(managed('obfs')).toContain('当前值：obfs')
+  expect(managed('obfs')).not.toContain('插件参数')
+  expect(managed('obfs')).not.toContain('V2Ray Plugin')
+  expect(render('shadowsocks')).toContain('V2Ray Plugin')
+})

@@ -319,6 +319,7 @@ export function NodeEditor({
             <ProtocolFields
               type={String(source.type)}
               settings={settings}
+              managed={Number(draft.machine_id) > 0}
               allowKeyGeneration={hasNoRealityKeys(source.protocol_settings)}
               allowShortIdGeneration={canGenerateRealityShortId(source.type, settings, creating ? undefined : source)}
               echAction={

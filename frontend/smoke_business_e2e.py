@@ -55,6 +55,20 @@ def create_node(admin):
     dlg = admin.get_by_role("dialog")
     for field, value in [("节点名称", NODE), ("连接地址", "audit-node.invalid"), ("连接端口", "41001"), ("服务端口", "41001"), ("流量倍率", "2")]:
         dlg.get_by_label(field, exact=False).fill(value)
+    # Invalid public port must fail visibly before any write reaches the API.
+    dlg.get_by_label("连接端口", exact=False).fill("not-a-port")
+    writes=[]
+    def track(req):
+        if urlsplit(req.url).path == ADMIN+"server/manage/save" and req.method=="POST":
+            writes.append(req.method)
+    admin.on("request", track)
+    try:
+        dlg.get_by_role("button", name="创建节点", exact=True).click()
+        expect(dlg.get_by_text("连接端口必须是", exact=False)).to_be_visible()
+        assert not writes and not any(n["name"]==NODE for n in nodes(admin))
+    finally:
+        admin.remove_listener("request", track)
+    dlg.get_by_label("连接端口", exact=False).fill("41001")
     dlg.get_by_role("tab", name="路由与权限").click()
     dlg.get_by_label("关联机器", exact=True).select_option("1")
     choice = dlg.get_by_role("checkbox", name="权限组 XB browser-only group", exact=True)
@@ -68,6 +82,41 @@ def create_node(admin):
     record = next(n for n in nodes(admin) if n["name"] == NODE)
     assert record["enabled"] and not record["show"] and record["machine_id"] == 1
     assert float(record["rate"]) == 2 and int(record["server_port"]) == 41001
+    # The Rust API must also reject direct clients that bypass the form.
+    valid_payload=saved.value.request.post_data_json
+    before_ids={n["id"] for n in nodes(admin)}
+    for invalid in ["not-a-port","0","65536","5000-4000","443,444"]:
+        invalid_create={**valid_payload,"port":invalid,"name":"XB rejected public port","server_port":41990}
+        invalid_edit={**valid_payload,"id":record["id"],"port":invalid}
+        for payload in [invalid_create,invalid_edit]:
+            rejected=admin.request.post(ORIGIN+ADMIN+"server/manage/save",data=payload,headers=auth(admin))
+            assert rejected.status in (400,422), f"invalid public port {invalid} accepted: {rejected.status}"
+            assert "连接端口" in rejected.json().get("message",""), "wrong rejection reason"
+    assert {n["id"] for n in nodes(admin)}==before_ids
+    assert next(n for n in nodes(admin) if n["id"]==record["id"])["port"]=="41001"
+    print("E2E invalid public ports: form and direct create/edit rejected; existing data unchanged", flush=True)
+    # A machine-bound node is governed by the actual Xboard-Node inbound
+    # capabilities. Direct API clients must not bypass the managed form guard.
+    for kind, protocol_settings, error_text in (
+        ("tuic", {"version":4}, "仅支持 TUIC 5"),
+        ("shadowsocks", {"cipher":"aes-128-gcm","plugin":"obfs","plugin_opts":"obfs=http"}, "不支持插件"),
+    ):
+        name="XB incompatible managed "+kind
+        invalid={**valid_payload,"type":kind,"name":name,"port":"41991","server_port":41991,
+            "protocol_settings":protocol_settings,"enabled":False,"show":False}
+        rejected=admin.request.post(ORIGIN+ADMIN+"server/manage/save",data=invalid,headers=auth(admin))
+        assert rejected.status in (400,422) and error_text in rejected.json().get("message","")
+        assert not any(n["name"]==name for n in nodes(admin))
+        # Unmanaged external-node configuration is an existing separate contract.
+        external=admin.request.post(ORIGIN+ADMIN+"server/manage/save",data={**invalid,"machine_id":None},headers=auth(admin))
+        assert external.ok
+        ext=next(n for n in nodes(admin) if n["name"]==name)
+        attached=admin.request.post(ORIGIN+ADMIN+"server/manage/batchUpdate",data={"ids":[ext["id"]],"machine_id":1,"enabled":True},headers=auth(admin))
+        assert attached.status in (400,422) and error_text in attached.json().get("message","")
+        preserved=next(n for n in nodes(admin) if n["id"]==ext["id"])
+        assert preserved["machine_id"] is None and not preserved["enabled"]
+        assert admin.request.post(ORIGIN+ADMIN+"server/manage/batchDelete",data={"ids":[ext["id"]]},headers=auth(admin)).ok
+    print("E2E managed TUIC 4/SS plugins: direct create and batch machine assignment rejected; external config unchanged",flush=True)
     row = node_row(admin)
     expect(row).to_have_count(1)
     with response(admin, ADMIN + "server/manage/batchUpdate", "POST") as toggled:

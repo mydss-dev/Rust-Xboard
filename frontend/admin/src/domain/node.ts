@@ -189,6 +189,16 @@ export function nodePayload(original: RecordData, changes: RecordData): RecordDa
       String(result[field]).trim() === ''
     )
       throw new Error(`${field} 不能为空`)
+  // The subscription renderer accepts a single port or one ascending range.
+  // Reject invalid input before it can be silently interpreted as another port.
+  const publicPort = typeof result.port === 'string' || typeof result.port === 'number'
+    ? String(result.port).trim() : ''
+  const bounds = publicPort.split('-').map((part) => part.trim())
+  if (bounds.length > 2 ||
+      bounds.some((part) => !/^\d+$/.test(part) || Number(part) < 1 || Number(part) > 65535) ||
+      (bounds.length === 2 && Number(bounds[0]) > Number(bounds[1])))
+    throw Error('连接端口必须是 1 到 65535 的整数或递增端口范围（例如：10016-10020）')
+  result.port = publicPort
   if (result.rate == null || result.rate === '' || !Number.isFinite(Number(result.rate)) || Number(result.rate) < 0)
     throw new Error('倍率必须是非负数')
   if (!isRecord(result.protocol_settings)) throw new Error('协议配置必须是 JSON 对象')
@@ -199,6 +209,12 @@ export function nodePayload(original: RecordData, changes: RecordData): RecordDa
   result.server_port = Number(result.server_port)
   const settings = protocolSettingsForSave(String(result.type), result.protocol_settings)
   result.protocol_settings = settings
+  if (Number(result.machine_id) > 0 && result.type === 'tuic' &&
+      settings.version != null && Number(settings.version) !== 5)
+    throw Error('关联机器的 TUIC 节点仅支持 TUIC 5')
+  if (Number(result.machine_id) > 0 && result.type === 'shadowsocks' &&
+      settings.plugin != null && !['', 'none'].includes(String(settings.plugin).trim()))
+    throw Error('关联机器的 Shadowsocks 节点不支持插件，请选择无')
   const existing = original.id != null
   const previous = existing && isRecord(original.protocol_settings) ? original.protocol_settings : {}
   validateAdvancedToggles(String(result.type), settings, previous, existing)

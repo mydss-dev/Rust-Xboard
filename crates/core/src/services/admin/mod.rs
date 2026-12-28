@@ -2683,9 +2683,7 @@ impl AdminService {
             Value::Number(n) => n.to_string(),
             _ => return Err(AppError::validation("连接端口不能为空")),
         };
-        if port_str.is_empty() {
-            return Err(AppError::validation("连接端口不能为空"));
-        }
+        validate_public_node_port(&port_str)?;
         let rate_raw = match &req.rate {
             Value::Number(n) => n.to_string(),
             Value::String(s) => s.trim().to_string(),
@@ -2704,6 +2702,11 @@ impl AdminService {
             &protocol_settings,
             req.custom_outbounds.as_ref(),
             req.custom_routes.as_ref(),
+        )?;
+        validate_managed_node_protocol(
+            server_type.as_str(),
+            req.machine_id.filter(|&id| id > 0),
+            &protocol_settings,
         )?;
 
         // Existing node for edits: reused for the cert-secret merge below and
@@ -2795,6 +2798,16 @@ impl AdminService {
         let old_enabled = old.as_ref().and_then(|s| s.enabled);
         let show = req.show.as_ref().map(value_to_bool);
         let machine_id = req.machine_id.map(|opt| opt.filter(|&id| id > 0));
+        if let Some(ref source) = old
+            && (show == Some(true) || req.enabled == Some(true) || matches!(machine_id, Some(Some(_))))
+        {
+            validate_public_node_port(&source.port)?;
+            validate_managed_node_protocol(
+                &source.server_type,
+                machine_id.unwrap_or(source.machine_id),
+                &source.protocol_settings.0,
+            )?;
+        }
         let ok = self
             .store
             .quick_update_server(req.id, show, machine_id, req.enabled)
@@ -2837,13 +2850,21 @@ impl AdminService {
     pub async fn copy_server(&self, id: i64) -> AppResult<bool> {
         // The copy inherits the source node's machine binding, so it joins
         // that machine's node set (original `ServerObserver::created`).
-        let machine_id = self
+        let source = self
             .store
             .list_servers()
             .await?
             .into_iter()
-            .find(|s| s.id == id)
-            .and_then(|s| s.machine_id);
+            .find(|s| s.id == id);
+        if let Some(ref source) = source {
+            validate_public_node_port(&source.port)?;
+            validate_managed_node_protocol(
+                &source.server_type,
+                source.machine_id,
+                &source.protocol_settings.0,
+            )?;
+        }
+        let machine_id = source.and_then(|s| s.machine_id);
         let ok = self.store.copy_server(id).await?;
         self.node_registry.bump_config_cache_epoch();
         if let Some(machine) = machine_id {
@@ -2891,14 +2912,25 @@ impl AdminService {
         if show.is_none() && req.enabled.is_none() && machine_id.is_none() {
             return Err(AppError::business(400, 400, "没有可更新的字段"));
         }
-        let mut machines: std::collections::HashSet<i64> = self
+        let sources: Vec<_> = self
             .store
             .list_servers()
             .await?
             .into_iter()
             .filter(|s| req.ids.contains(&s.id))
-            .filter_map(|s| s.machine_id)
             .collect();
+        if show == Some(true) || req.enabled == Some(true) || matches!(machine_id, Some(Some(_))) {
+            for source in &sources {
+                validate_public_node_port(&source.port)?;
+                validate_managed_node_protocol(
+                    &source.server_type,
+                    machine_id.unwrap_or(source.machine_id),
+                    &source.protocol_settings.0,
+                )?;
+            }
+        }
+        let mut machines: std::collections::HashSet<i64> =
+            sources.iter().filter_map(|s| s.machine_id).collect();
         if let Some(Some(m)) = machine_id {
             // `Some(Some(id))` binds to a new machine; `Some(None)` unbinds
             // (the old machines are already in the set above).
@@ -5234,6 +5266,56 @@ impl AdminService {
     }
 }
 
+/// Validate the actual connection-port grammar understood by subscription
+/// rendering: one decimal u16 port or a single ascending inclusive range.
+fn validate_public_node_port(port: &str) -> AppResult<()> {
+    fn parse_part(part: &str) -> Option<u16> {
+        let part = part.trim();
+        if part.is_empty() || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        part.parse::<u16>().ok().filter(|&p| p > 0)
+    }
+    let valid = match port.split_once('-') {
+        Some((lo, hi)) => matches!((parse_part(lo), parse_part(hi)), (Some(a), Some(b)) if a <= b),
+        None => parse_part(port).is_some(),
+    };
+    if !valid {
+        return Err(AppError::validation(
+            "连接端口必须是 1 到 65535 的整数或递增端口范围（例如：10016-10020）",
+        ));
+    }
+    Ok(())
+}
+
+/// Machine-bound nodes run Xboard-Node's supported kernel, not an externally
+/// managed listener. TUIC v4 advertises a token but that kernel uses v5 UUID
+/// and password authentication. Unmanaged external nodes retain their own contract.
+fn validate_managed_node_protocol(
+    server_type: &str,
+    machine_id: Option<i64>,
+    settings: &Value,
+) -> AppResult<()> {
+    if machine_id.is_none() {
+        return Ok(());
+    }
+    if server_type == "tuic"
+        && let Some(version) = settings.get("version").filter(|v| !v.is_null())
+        && version.as_i64().or_else(|| version.as_str().and_then(|s| s.parse().ok())) != Some(5)
+    {
+        return Err(AppError::validation("关联机器的 TUIC 节点仅支持 TUIC 5"));
+    }
+    // Both deployed inbound builders lack a SIP003 server implementation.
+    // Do not claim a plugin configured on a managed node can negotiate traffic.
+    if server_type == "shadowsocks"
+        && let Some(plugin) = settings.get("plugin").filter(|v| !v.is_null())
+        && !plugin.as_str().is_some_and(|v| matches!(v.trim(), "" | "none"))
+    {
+        return Err(AppError::validation("关联机器的 Shadowsocks 节点不支持插件，请选择无"));
+    }
+    Ok(())
+}
+
 fn validate_server_json_shapes(
     protocol_settings: &Value,
     custom_outbounds: Option<&Value>,
@@ -5352,6 +5434,38 @@ fn collect_batch_user_result(items: Vec<BatchUserItemResult>) -> BatchUserResult
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn public_node_port_validation_matches_subscription_port_grammar() {
+        for valid in ["1", "443", "65535", "1-65535", "443-443", " 10016 - 10020 "] {
+            assert!(validate_public_node_port(valid).is_ok(), "{valid}");
+        }
+        for invalid in ["", "abc", "0", "65536", "1.5", "1e3", "+443", "-443",
+            "65536-65537", "443-0", "900-800", "443-444-445", "443,444", "443:444"] {
+            assert!(validate_public_node_port(invalid).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn managed_tuic_requires_version_five() {
+        for valid in [json!({}), json!({"version": 5}), json!({"version": "5"})] {
+            assert!(validate_managed_node_protocol("tuic", Some(1), &valid).is_ok());
+        }
+        for invalid in [json!({"version": 4}), json!({"version": "4"}), json!({"version": 3})] {
+            assert!(validate_managed_node_protocol("tuic", Some(1), &invalid).is_err());
+            assert!(validate_managed_node_protocol("tuic", None, &invalid).is_ok());
+        }
+    }
+
+    #[test]
+    fn managed_shadowsocks_blocks_unsupported_inbound_plugins() {
+        for valid in [json!({}), json!({"plugin": ""}), json!({"plugin": "none"})] {
+            assert!(validate_managed_node_protocol("shadowsocks", Some(1), &valid).is_ok());
+        }
+        let plugin = json!({"plugin": "obfs", "plugin_opts": "obfs=http"});
+        assert!(validate_managed_node_protocol("shadowsocks", Some(1), &plugin).is_err());
+        assert!(validate_managed_node_protocol("shadowsocks", None, &plugin).is_ok());
+    }
 
     #[test]
     fn node_available_status_matches_original_panel() {
