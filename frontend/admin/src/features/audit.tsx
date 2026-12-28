@@ -24,6 +24,7 @@ import { EditorDialog } from '@/components/editor-dialog'
 import { Input } from '@/components/ui/input'
 import { SearchBox } from '@/components/common'
 import { Button } from '@/components/ui/button'
+import { LogCleanup } from './log-cleanup'
 import {
   Table,
   TableHeader,
@@ -38,7 +39,8 @@ export function Audit() {
     [filters, setFilters] = useState(initial),
     [draft, setDraft] = useState(initial),
     [error, setError] = useState<unknown>(null),
-    [detail, setDetail] = useState<AuditRow | null>(null)
+    [detail, setDetail] = useState<AuditRow | null>(null),
+    [cleanup, setCleanup] = useState(false)
   const q = useQuery({
     queryKey: ['audit', filters],
     queryFn: ({ signal }) => auditList(api, filters, signal),
@@ -56,14 +58,19 @@ export function Audit() {
         title="审计日志"
         description=""
         actions={
-          <Refresh
-            errors={[q.error]}
-            busy={q.isFetching}
-            onClick={() => {
-              setDetail(null)
-              void q.refetch()
-            }}
-          />
+          <>
+            <Refresh
+              errors={[q.error]}
+              busy={q.isFetching}
+              onClick={() => {
+                setDetail(null)
+                void q.refetch()
+              }}
+            />
+            <Button variant="outline" onClick={() => setCleanup(true)}>
+              清理日志
+            </Button>
+          </>
         }
       />
       <section className="data-panel">
@@ -198,6 +205,18 @@ export function Audit() {
           />
         )}
       </section>
+      {cleanup && (
+        <LogCleanup
+          kind="audit"
+          title="审计日志"
+          onClose={() => setCleanup(false)}
+          onDeleted={() => {
+            setDetail(null)
+            setFilters((f) => ({ ...f, current: 1 }))
+            void q.refetch()
+          }}
+        />
+      )}
       {detail && (
         <EditorDialog
           title={`审计日志 #${detail.id}`}

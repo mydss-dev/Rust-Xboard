@@ -65,8 +65,14 @@ const TrafficRecords = lazyRouteComponent(
   'TrafficRecords',
 )
 const Audit = lazyRouteComponent(() => import('@/features/audit'), 'Audit')
-const SubscribeGuard = lazyRouteComponent(() => import('@/features/subscribe-security'), 'SubscribeGuard')
-const SubscribeRisk = lazyRouteComponent(() => import('@/features/subscribe-security'), 'SubscribeRisk')
+const SubscribeGuard = lazyRouteComponent(
+  () => import('@/features/subscribe-security'),
+  'SubscribeGuard',
+)
+const SubscribeRisk = lazyRouteComponent(
+  () => import('@/features/subscribe-security'),
+  'SubscribeRisk',
+)
 const TelegramSuite = lazyRouteComponent(() => import('@/features/telegram-suite'), 'TelegramSuite')
 const IpBan = lazyRouteComponent(() => import('@/features/ip-ban'), 'IpBan')
 const SystemLogs = lazyRouteComponent(() => import('@/features/system-logs'), 'SystemLogs')
@@ -208,9 +214,21 @@ const routes = [
   createRoute({ getParentRoute: () => root, path: '/subscribe-risk', component: SubscribeRisk }),
   createRoute({ getParentRoute: () => root, path: '/telegram-suite', component: TelegramSuite }),
   createRoute({ getParentRoute: () => root, path: '/ip-ban', component: IpBan }),
-  createRoute({ getParentRoute: () => root, path: '/job-logs', component: () => <SystemLogs kind="job" key="job" /> }),
-  createRoute({ getParentRoute: () => root, path: '/login-logs', component: () => <SystemLogs kind="login" key="login" /> }),
-  createRoute({ getParentRoute: () => root, path: '/mail-logs', component: () => <SystemLogs kind="mail" key="mail" /> }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/job-logs',
+    component: () => <SystemLogs kind="job" key="job" />,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/login-logs',
+    component: () => <SystemLogs kind="login" key="login" />,
+  }),
+  createRoute({
+    getParentRoute: () => root,
+    path: '/mail-logs',
+    component: () => <SystemLogs kind="mail" key="mail" />,
+  }),
   createRoute({ getParentRoute: () => root, path: '/audit', component: Audit }),
   createRoute({ getParentRoute: () => root, path: '/system', component: System }),
 ]

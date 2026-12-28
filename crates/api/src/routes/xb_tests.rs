@@ -454,6 +454,9 @@ async fn check_web(s: &AppState) {
             .execute(&c.db).await.unwrap();
         sqlx::query("INSERT INTO v2_mail_log(email,subject,template_name,created_at,updated_at) VALUES('xb-log-fixture-recent@example.org','fixture mail subject','verify',NOW(),NOW())")
             .execute(&c.db).await.unwrap();
+        // An old synthetic Telegram report is safe to preview and clean, without sending any notification.
+        sqlx::query("INSERT INTO v2_plugin_telegram_suite_report(period_type,period_key,content,created_at) VALUES('day','1970-01-02','XB fixture archived report',1)")
+            .execute(&c.db).await.unwrap();
         // Browser-only users must not inherit the imported relay's permission group.
         // Keep all existing mTLS identity assertions intact.
         let group_id: i64 = sqlx::query_scalar("INSERT INTO v2_server_group(name) VALUES('XB browser-only group') RETURNING id")
