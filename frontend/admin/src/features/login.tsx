@@ -41,6 +41,7 @@ export function Login() {
         await session.completeTwoFactor(challenge,code.trim())
       } else {
         if(!guest.isSuccess) throw new Error('认证配置尚未加载')
+        if (!password || new TextEncoder().encode(password).length > 128) throw new Error('密码格式无效')
         const token = captcha.enabled ? await captchaRef.current?.getToken() : null
         if(captcha.enabled && (!token || !captcha.type)) throw new Error('请先完成人机验证')
         await session.connect(email, password, captchaRequestFields(captcha.type,token))
@@ -106,7 +107,7 @@ export function Login() {
                 type={showPassword ? 'text' : 'password'}
                 autoComplete="current-password"
                 required
-                minLength={6}
+                maxLength={128}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 className="pr-11"

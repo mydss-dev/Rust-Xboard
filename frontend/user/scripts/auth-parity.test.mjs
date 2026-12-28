@@ -58,3 +58,13 @@ test('enabled email verification preserves the code and required invite as backe
  await a.register({email:'user@example.test',password:'password',confirmPassword:'password',email_code:'123456',invite_code:'invite'}, {is_email_verify:1,is_invite_force:1,is_captcha:1})
  assert.deepEqual(calls[0][1],{email:'user@example.test',password:'password',email_code:'123456',invite_code:'invite'})
 })
+
+test('new and legacy passwords obey the actual Rust byte and character boundaries',()=>{
+ const {exports:a}=auth(async()=>({data:{}})); const email='user@example.test';
+ const register=password=>a.registerSchema.safeParse({email,password,confirmPassword:password,email_code:''}).success
+ assert.equal(a.loginSchema.safeParse({email,password:'abc'}).success,true)
+ assert.equal(register('1234567'),false)
+ assert.equal(register('12345678'),true)
+ assert.equal(register('密码'.repeat(22)),false)
+ assert.equal(a.forgotPasswordSchema.safeParse({email,password:'12345678',confirmPassword:'12345678',email_code:'1234'}).success,false)
+})

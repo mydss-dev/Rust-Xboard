@@ -6,16 +6,21 @@ import { tokenStorage } from '@/lib/storage';
 import { mockSubscribe, mockUser } from '@/lib/api/mock';
 import type { ApiEnvelope, AuthPayload } from '@/lib/api/types';
 
+// Match Rust's new-password rules without rejecting imported legacy login passwords.
+const byteLength = (value: string) => new TextEncoder().encode(value).length;
+const loginPassword = z.string().min(1, '请输入密码').refine(value => byteLength(value) <= 128, '密码不能超过 128 字节');
+const newPassword = loginPassword.refine(value => Array.from(value).length >= 8, '密码至少 8 位');
+
 export const loginSchema = z.object({
   email: z.string().email('请输入有效邮箱'),
-  password: z.string().min(6, '密码至少 6 位'),
+  password: loginPassword,
 });
 
 export const registerSchema = z.object({
   email: z.string().email('请输入有效邮箱'),
   email_code: z.string(),
-  password: z.string().min(6, '密码至少 6 位'),
-  confirmPassword: z.string().min(6, '请再次输入密码'),
+  password: newPassword,
+  confirmPassword: z.string().min(1, '请再次输入密码'),
   invite_code: z.string().optional(),
 }).refine((data) => data.password === data.confirmPassword, {
   message: '两次输入的密码不一致',
@@ -24,9 +29,9 @@ export const registerSchema = z.object({
 
 export const forgotPasswordSchema = z.object({
   email: z.string().email('请输入有效邮箱'),
-  email_code: z.string().min(4, '请输入邮箱验证码'),
-  password: z.string().min(6, '密码至少 6 位'),
-  confirmPassword: z.string().min(6, '请再次输入密码'),
+  email_code: z.string().trim().regex(/^\d{6}$/, '请输入6位邮箱验证码'),
+  password: newPassword,
+  confirmPassword: z.string().min(1, '请再次输入密码'),
 }).refine((data) => data.password === data.confirmPassword, {
   message: '两次输入的密码不一致',
   path: ['confirmPassword'],

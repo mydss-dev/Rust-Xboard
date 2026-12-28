@@ -258,7 +258,8 @@ def exercise_first_batch(browser):
             form.get_by_label('添加图片').set_input_files({
                 'name': 'invalid.png', 'mimeType': 'image/png', 'buffer': b'not an image',
             })
-        assert malformed.value.status == 400
+        assert malformed.value.status == 422, malformed.value.status
+        assert malformed.value.json()["message"] == "仅支持 PNG / JPEG / GIF / WebP 图片"
         assert form.get_by_alt_text('待发送图片').count() == 0
         with expect_api(page, '/api/v1/user/ticket/upload') as uploaded:
             form.get_by_label('添加图片').set_input_files({
