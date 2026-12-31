@@ -1824,3 +1824,64 @@ fn ws1b_currency_matches_logic() {
     assert!(currency_matches(Some("CNY"), None));
     assert!(currency_matches(None, None));
 }
+
+#[tokio::test]
+async fn audit_gateway_callbacks_reject_missing_currency_and_partial_payment() {
+    let reg = PaymentGatewayRegistry::with_default_client().unwrap();
+    let cb = reg.resolve("Coinbase").unwrap();
+    let cfg = json!({"coinbase_webhook_key": "test-only"});
+    for currency in [Value::Null, json!(" ")] {
+        let raw = json!({
+            "event": {
+                "id": "evt_no_currency",
+                "type": "charge:confirmed",
+                "data": {
+                    "metadata": {"outTradeNo": "ORD-NO-CUR"},
+                    "pricing": {"local": {"amount": "20.00", "currency": currency}}
+                }
+            }
+        }).to_string().into_bytes();
+        let sig = hmac_sha256_hex(b"test-only", &raw).unwrap();
+        let result = cb.verify_notify(
+            &NotifyRequest {
+                headers: HashMap::from([("x-cc-webhook-signature".to_string(), sig)]),
+                raw_body: raw,
+                ..Default::default()
+            },
+            &cfg,
+        ).await;
+        assert!(result.is_err());
+    }
+
+    let btc = reg.resolve("BTCPay").unwrap();
+    for (currency, extra) in [(Value::Null, "None"), (json!("CNY"), "PaidPartial")] {
+        let base = spawn_mock_http_server(move |_, _| (
+            200,
+            json!({
+                "id": "inv_bad",
+                "status": "Settled",
+                "additionalStatus": extra,
+                "amount": "20.00",
+                "currency": currency,
+                "metadata": {"orderId": "ORD-BAD"}
+            }).to_string(),
+        )).await;
+        let cfg = json!({
+            "btcpay_url": base,
+            "btcpay_storeId": "store_1",
+            "btcpay_api_key": "test-only",
+            "btcpay_webhook_key": "test-only",
+        });
+        let raw = json!({"invoiceId": "inv_bad", "type": "InvoiceSettled"}).to_string().into_bytes();
+        let sig = format!("sha256={}", hmac_sha256_hex(b"test-only", &raw).unwrap());
+        let result = btc.verify_notify(
+            &NotifyRequest {
+                headers: HashMap::from([("btcpay-sig".to_string(), sig)]),
+                raw_body: raw,
+                ..Default::default()
+            },
+            &cfg,
+        ).await;
+        assert!(result.is_err());
+    }
+}

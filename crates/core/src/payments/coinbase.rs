@@ -216,11 +216,15 @@ impl PaymentGateway for CoinbaseGateway {
                 return Err(AppError::business(400, 400, "Invalid Coinbase amount"));
             }
 
-            let currency = json_param
-                .pointer("/event/data/pricing/local/currency")
-                .or_else(|| json_param.pointer("/event/data/local_price/currency"))
-                .and_then(Value::as_str)
-                .map(|c| c.trim().to_ascii_uppercase());
+            let currency = Some(
+                json_param
+                    .pointer("/event/data/pricing/local/currency")
+                    .or_else(|| json_param.pointer("/event/data/local_price/currency"))
+                    .and_then(Value::as_str)
+                    .map(|c| c.trim().to_ascii_uppercase())
+                    .filter(|c| !c.is_empty())
+                    .ok_or_else(|| AppError::business(400, 400, "Missing Coinbase currency"))?,
+            );
             // F-AT-6 (AQ-L2 treatment): advisory only — the
             // settlement snapshot check governs. A hard 400 here
             // made a legitimate callback fail before settlement

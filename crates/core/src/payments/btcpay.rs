@@ -292,10 +292,21 @@ impl PaymentGateway for BtcpayGateway {
                 ));
             }
 
-            let currency = detail
-                .get("currency")
+            if detail
+                .get("additionalStatus")
                 .and_then(Value::as_str)
-                .map(|c| c.trim().to_ascii_uppercase());
+                .is_some_and(|status| status.eq_ignore_ascii_case("PaidPartial"))
+            {
+                return Err(AppError::business(400, 400, "BTCPay invoice is only partially paid"));
+            }
+            let currency = Some(
+                detail
+                    .get("currency")
+                    .and_then(Value::as_str)
+                    .map(|c| c.trim().to_ascii_uppercase())
+                    .filter(|c| !c.is_empty())
+                    .ok_or_else(|| AppError::business(400, 400, "BTCPay invoice missing currency"))?,
+            );
 
             let out_trade_no = detail
                 .pointer("/metadata/orderId")
