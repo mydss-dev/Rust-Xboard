@@ -3332,3 +3332,90 @@ async fn pg_ws_outbox_expired_event_is_logged_not_silently_dropped() {
 
     teardown_isolated_schema(pool, "test_reg_ws_outbox_25").await;
 }
+
+#[tokio::test]
+async fn pg_auth_permissions_are_never_stale_on_cache_hit() {
+    use xboard_core::auth::{AuthRepository, PgAuthRepository};
+    let Some(pool) = connect_isolated_schema("test_reg_auth_cache_permissions").await else {
+        return;
+    };
+    apply_all_migrations(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO v2_user (email, password, token, uuid, is_admin, is_staff, banned) VALUES ('auth-cache@example.com', 'hash', '0123456789abcdef0123456789abcdef', '11111111-1111-4111-8111-111111111111', true, true, false) RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let settings = SettingService::new(pool.clone(), RuntimeRedisCache::disabled());
+    let repo = PgAuthRepository::new(pool.clone(), settings);
+    let first = repo.find_user_by_id(id).await.unwrap().unwrap();
+    assert!(first.is_admin && first.is_staff && !first.banned);
+
+    sqlx::query("UPDATE v2_user SET is_admin = false, is_staff = false, banned = true WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let updated = repo.find_user_by_id(id).await.unwrap().unwrap();
+    assert!(!updated.is_admin && !updated.is_staff && updated.banned);
+
+    sqlx::query("DELETE FROM v2_user WHERE id = $1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert!(repo.find_user_by_id(id).await.unwrap().is_none());
+    teardown_isolated_schema(pool, "test_reg_auth_cache_permissions").await;
+}
+
+#[test]
+fn outbound_url_blocks_internal_ipv4_transition_addresses() {
+    use xboard_core::security::validate_public_http_url;
+    for address in [
+        "64:ff9b::7f00:1",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b:1::808:808",
+        "2002:7f00:1::",
+        "2001:0:7f00:1:0:0:f7f7:f7f7",
+        "2001:0:808:808:0:0:80ff:fffe",
+        "::127.0.0.1",
+        "fec0::1",
+    ] {
+        assert!(
+            validate_public_http_url(&format!("https://[{address}]/"), false).is_err(),
+            "internal address must be rejected: {address}"
+        );
+    }
+    for address in ["64:ff9b::808:808", "2606:4700:4700::1111", "2002:808:808::"] {
+        assert!(
+            validate_public_http_url(&format!("https://[{address}]/"), false).is_ok(),
+            "public address must remain usable: {address}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn pg_device_count_changes_are_not_dropped_by_throttle() {
+    use xboard_core::services::device::{DeviceStore, PgRedisDeviceStore};
+    let Some(pool) = connect_isolated_schema("test_reg_device_count_throttle").await else {
+        return;
+    };
+    apply_all_migrations(&pool).await;
+    let id: i64 = sqlx::query_scalar(
+        "INSERT INTO v2_user (email, password, token, uuid) VALUES ('device-count@example.com', 'hash', '0123456789abcdef0123456789abcdef', '11111111-1111-4111-8111-111111111111') RETURNING id"
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let store = PgRedisDeviceStore::new(pool.clone(), RuntimeRedisCache::disabled());
+    for count in [0_u32, 1, 2, 1, 0] {
+        store.sync_user_online_count(id, count).await.unwrap();
+        let stored: i32 = sqlx::query_scalar("SELECT online_count FROM v2_user WHERE id = $1")
+            .bind(id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(stored, count as i32, "a changed count must be persisted immediately");
+    }
+    teardown_isolated_schema(pool, "test_reg_device_count_throttle").await;
+}

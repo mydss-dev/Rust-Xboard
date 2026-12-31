@@ -307,6 +307,32 @@ async fn alipay_f2f_rsa2_sign_precreate_and_verify_notify() {
         other => panic!("unexpected outcome: {other:?}"),
     }
 
+    // A valid Alipay signature does not authorize settlement without
+    // the configured merchant app_id, or with another merchant app_id.
+    for app_id in [None, Some("different-merchant")] {
+        let mut params = cb_params.clone();
+        params.remove("sign");
+        params.remove("sign_type");
+        params.remove("app_id");
+        if let Some(app_id) = app_id {
+            params.insert("app_id".to_string(), app_id.to_string());
+        }
+        let sig = AlipayF2fGateway::sign_rsa(&private_key, "RSA2", &join_raw_sorted(&params)).unwrap();
+        params.insert("sign".to_string(), sig);
+        params.insert("sign_type".to_string(), "RSA2".to_string());
+        assert!(
+            gw.verify_notify(
+                &NotifyRequest {
+                    form: params,
+                    ..Default::default()
+                },
+                &cfg,
+            )
+            .await
+            .is_err()
+        );
+    }
+
     // Tampered amount must fail RSA2 verification
     cb_params.insert("total_amount".to_string(), "0.01".to_string());
     assert!(

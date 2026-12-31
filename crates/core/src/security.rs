@@ -420,11 +420,32 @@ pub fn is_forbidden_ssrf_v6(v6: Ipv6Addr) -> bool {
         return is_forbidden_ssrf_v4(mapped_v4);
     }
     let segs = v6.segments();
+    // Check IPv4 addresses embedded in standardized transition formats.
+    let embedded_v4 =
+        |hi: u16, lo: u16| Ipv4Addr::new((hi >> 8) as u8, hi as u8, (lo >> 8) as u8, lo as u8);
+    if segs[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+        return is_forbidden_ssrf_v4(embedded_v4(segs[6], segs[7]));
+    }
+    // The local-use NAT64 prefix may encode IPv4 at several offsets.
+    if segs[..3] == [0x64, 0xff9b, 1] {
+        return true;
+    }
+    if segs[0] == 0x2002 {
+        return is_forbidden_ssrf_v4(embedded_v4(segs[1], segs[2]));
+    }
+    if segs[..2] == [0x2001, 0] {
+        return is_forbidden_ssrf_v4(embedded_v4(segs[2], segs[3]))
+            || is_forbidden_ssrf_v4(embedded_v4(!segs[6], !segs[7]));
+    }
+    if segs[..6] == [0, 0, 0, 0, 0, 0] && (segs[6] != 0 || segs[7] > 1) {
+        return is_forbidden_ssrf_v4(embedded_v4(segs[6], segs[7]));
+    }
     v6.is_unspecified()                       // ::
         || v6.is_loopback()                   // ::1
         || v6.is_multicast()                  // ff00::/8
         || (segs[0] & 0xfe00) == 0xfc00       // fc00::/7 Unique Local
         || (segs[0] & 0xffc0) == 0xfe80       // fe80::/10 Link-Local
+        || (segs[0] & 0xffc0) == 0xfec0       // Deprecated site-local
         || (segs[0] == 0x2001 && segs[1] == 0x0db8) // 2001:db8::/32 Documentation
 }
 

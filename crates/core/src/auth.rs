@@ -361,7 +361,21 @@ impl PgAuthRepository {
 impl AuthRepository for PgAuthRepository {
     fn find_user_by_id(&self, user_id: i64) -> BoxFuture<'_, AppResult<Option<AuthenticatedUser>>> {
         Box::pin(async move {
-            if let Some(cached) = self.user_cache.get(&user_id).await {
+            if let Some(mut cached) = self.user_cache.get(&user_id).await {
+                // Permission changes must take effect before the next request,
+                // even if the Redis invalidation listener is unavailable.
+                let sensitive: Option<(bool, bool, bool)> =
+                    sqlx::query_as("SELECT is_admin, is_staff, banned FROM v2_user WHERE id = $1")
+                        .bind(user_id)
+                        .fetch_optional(&self.db)
+                        .await?;
+                let Some((is_admin, is_staff, banned)) = sensitive else {
+                    self.user_cache.invalidate(&user_id).await;
+                    return Ok(None);
+                };
+                cached.is_admin = is_admin;
+                cached.is_staff = is_staff;
+                cached.banned = banned;
                 return Ok(Some(cached));
             }
 

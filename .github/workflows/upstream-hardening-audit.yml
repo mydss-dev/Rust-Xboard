@@ -1,0 +1,38 @@
+name: Upstream hardening audit
+on:
+  push:
+    branches: [audit/upstream-hardening-20261231]
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: xb_test
+        ports: [5432:5432]
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgres://postgres:test-only@localhost:5432/xb_test
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Real PostgreSQL permissions and device count
+        run: |
+          cargo test --locked -p xboard-core --test pg_consistency_regressions pg_auth_permissions_are_never_stale_on_cache_hit -- --nocapture
+          cargo test --locked -p xboard-core --test pg_consistency_regressions pg_device_count_changes_are_not_dropped_by_throttle -- --nocapture
+          cargo test --locked -p xboard-core --test pg_consistency_regressions outbound_url_blocks_internal_ipv4_transition_addresses -- --nocapture
+      - name: Payment and device tests
+        run: |
+          cargo test --locked -p xboard-core --test payment_gateways
+          cargo test --locked -p xboard-core --lib services::device::tests
+      - name: Existing billing regression
+        run: DATABASE_URL="$TEST_DATABASE_URL" cargo test --locked -p xboard-core --test upstream_billing_pg -- --ignored --nocapture --test-threads=1

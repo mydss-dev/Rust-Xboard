@@ -64,6 +64,10 @@ pub fn canonical_device_ip(raw: &str) -> Option<String> {
     fn countable_v4(ip: Ipv4Addr) -> Option<String> {
         let o = ip.octets();
         let cgnat = o[0] == 100 && (64..=127).contains(&o[1]);
+        // Benchmark/fake-IP and reserved ranges cannot identify real devices.
+        let reserved = (o[0] == 198 && (o[1] == 18 || o[1] == 19))
+            || o[0] == 0
+            || o[0] >= 240;
         if ip.is_loopback()
             || ip.is_private()
             || ip.is_link_local()
@@ -71,6 +75,7 @@ pub fn canonical_device_ip(raw: &str) -> Option<String> {
             || ip.is_multicast()
             || ip.is_broadcast()
             || cgnat
+            || reserved
         {
             None
         } else {
@@ -95,7 +100,10 @@ pub fn canonical_device_ip(raw: &str) -> Option<String> {
                 );
                 return countable_v4(v4);
             }
-            if ip.is_loopback()
+            let non_device = seg[..3] == [0x2001, 2, 0]
+                || seg[..4] == [0x100, 0, 0, 0];
+            if non_device
+                || ip.is_loopback()
                 || ip.is_unspecified()
                 || ip.is_multicast()
                 || ip.is_unique_local()
@@ -724,14 +732,11 @@ impl DeviceStore for PgRedisDeviceStore {
             let mut allowed_uids = Vec::with_capacity(deduped.len());
             let mut allowed_cnts = Vec::with_capacity(deduped.len());
             for (uid, cnt) in deduped {
-                // Throttle repeat/increasing syncs, but a DECREASE (device
-                // disconnect, empty-alive clear, IP switch) must land
-                // immediately: otherwise `online_count` keeps showing the
-                // old peak until some later report, and over-limit alerts
-                // fire for users who already disconnected.
+                // Only identical nonzero counts are throttled. A changed
+                // count (including a rise) or a terminal zero is real state,
+                // and must not be lost when no later report is sent.
                 let prev = self.db_sync_throttle.get(&uid).await;
-                if prev.is_none_or(|prev| cnt < prev) {
-                    self.db_sync_throttle.insert(uid, cnt).await;
+                if cnt == 0 || prev != Some(cnt) {
                     allowed_uids.push(uid);
                     allowed_cnts.push(i32::try_from(cnt).unwrap_or(i32::MAX));
                 }
@@ -750,6 +755,9 @@ impl DeviceStore for PgRedisDeviceStore {
                 .bind(&allowed_cnts)
                 .execute(&self.db)
                 .await?;
+                for (&uid, &cnt) in allowed_uids.iter().zip(&allowed_cnts) {
+                    self.db_sync_throttle.insert(uid, cnt as u32).await;
+                }
             }
             Ok(())
         })
@@ -1207,6 +1215,11 @@ mod tests {
             "192.168.1.1",
             "169.254.1.1",
             "100.64.1.1",
+            "198.18.1.2",
+            "::ffff:198.19.2.3",
+            "240.0.0.1",
+            "2001:2::1",
+            "100::1",
             "0.0.0.0",
             "fd00::1",
             "fe80::1%eth0",

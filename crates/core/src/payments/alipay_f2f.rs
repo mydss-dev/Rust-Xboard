@@ -342,11 +342,9 @@ impl PaymentGateway for AlipayF2fGateway {
                 return Err(AppError::business(422, 422, "verify error"));
             }
 
-            if let Some(cfg_app_id) = config_str(config, "app_id")
-                && let Some(cb_app_id) = params.get("app_id")
-                && cb_app_id.trim() != cfg_app_id
-            {
-                return Err(AppError::business(422, 422, "verify error"));
+            match (config_str(config, "app_id"), params.get("app_id")) {
+                (Some(expected), Some(actual)) if actual.trim() == expected => {}
+                _ => return Err(AppError::business(422, 422, "verify error")),
             }
 
             Ok(NotifyOutcome::Verified(VerifiedNotify {
