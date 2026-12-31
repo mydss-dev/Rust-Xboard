@@ -1956,11 +1956,26 @@ impl UserCenterService {
             .get_bool("telegram_api_base_allow_private", false)
             .await
             .unwrap_or(false);
-        let _ = ensure_safe_outbound_url(&api_base, true, !allow_private).await?;
+        // Resolve and validate once, then pin the HTTP transport to those
+        // addresses before sending the bot token. Private-base opt-in
+        // retains its existing explicitly authorized transport.
+        let client = if allow_private {
+            let _ = ensure_safe_outbound_url(&api_base, true, false).await?;
+            self.http.clone()
+        } else {
+            let (host, addrs) =
+                crate::security::validated_public_outbound_addrs(&api_base, true).await?;
+            reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .redirect(reqwest::redirect::Policy::none())
+                .no_proxy()
+                .resolve_to_addrs(&host, &addrs)
+                .build()
+                .map_err(|err| AppError::Internal(anyhow::anyhow!("Failed to build HTTP client: {err}")))?
+        };
 
         let url = format!("{}/bot{token}/getMe", api_base.trim_end_matches('/'));
-        let resp = self
-            .http
+        let resp = client
             .get(&url)
             .header("Accept", "application/json")
             .send()

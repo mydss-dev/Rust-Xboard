@@ -156,7 +156,13 @@ impl PaymentGateway for EpayGateway {
         config: &'a Value,
     ) -> BoxFuture<'a, AppResult<PaymentPayResult>> {
         Box::pin(async move {
-            let gateway_url = require_config_str(config, "url")?.trim_end_matches('/');
+            // Historical saved URLs can contain a query or fragment. They
+            // cannot be part of the base path to /submit.php.
+            let gateway_url = require_config_str(config, "url")?
+                .split(['?', '#'])
+                .next()
+                .unwrap_or_default()
+                .trim_end_matches('/');
             let _ = ensure_safe_outbound_url(gateway_url, true, self.enforce_ssrf).await?;
             let pid = config_string_or_int(config, "pid").ok_or_else(|| {
                 AppError::business(400, 400, "Missing required payment config: pid")

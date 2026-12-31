@@ -34,5 +34,8 @@ jobs:
         run: |
           cargo test --locked -p xboard-core --test payment_gateways
           cargo test --locked -p xboard-core --lib services::device::tests
+          cargo test --locked -p xboard-core --lib xb_payment_config_contract
+          cargo test --locked -p xboard-api --test user_commerce_flow telegram_get_bot_info_rejects_internal_target_before_request
+          cargo test --locked -p xboard-api --test user_commerce_flow all_user_center_endpoints_and_openapi_spec_work
       - name: Existing billing regression
         run: DATABASE_URL="$TEST_DATABASE_URL" cargo test --locked -p xboard-core --test upstream_billing_pg -- --ignored --nocapture --test-threads=1

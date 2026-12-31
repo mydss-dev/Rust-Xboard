@@ -1885,3 +1885,19 @@ async fn audit_gateway_callbacks_reject_missing_currency_and_partial_payment() {
         assert!(result.is_err());
     }
 }
+
+#[tokio::test]
+async fn epay_legacy_gateway_base_url_with_query_or_fragment_uses_submit_path() {
+    let reg = PaymentGatewayRegistry::with_default_client().unwrap();
+    let gw = reg.resolve("EPay").unwrap();
+    for gateway in [
+        "https://epay.example.com/gateway/?old=value",
+        "https://epay.example.com/gateway/#old",
+    ] {
+        let cfg = json!({"url": gateway, "pid": "1", "key": "test-only"});
+        let pay = gw.pay(&sample_ctx("ORD-LEGACY", 100), &cfg).await.unwrap();
+        assert!(pay.data.as_str().unwrap().starts_with(
+            "https://epay.example.com/gateway/submit.php?"
+        ));
+    }
+}

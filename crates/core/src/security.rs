@@ -553,6 +553,33 @@ pub async fn ensure_safe_outbound_url(
     Ok(parsed)
 }
 
+/// Resolve a public HTTP endpoint exactly once and return the verified
+/// socket addresses for a caller that pins its transport DNS resolution.
+pub async fn validated_public_outbound_addrs(
+    raw: &str,
+    allow_http: bool,
+) -> AppResult<(String, Vec<SocketAddr>)> {
+    let url = validate_public_http_url(raw, allow_http)?;
+    let host = url
+        .host_str()
+        .ok_or_else(|| AppError::validation("Invalid outbound hostname"))?
+        .trim_matches(['[', ']'])
+        .to_string();
+    let port = url.port_or_known_default().unwrap_or(443);
+    let addrs: Vec<SocketAddr> = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![SocketAddr::new(ip, port)]
+    } else {
+        lookup_host((host.as_str(), port))
+            .await
+            .map_err(|_| AppError::business(502, 502, "Failed to resolve outbound hostname"))?
+            .collect()
+    };
+    if addrs.is_empty() || addrs.iter().any(|addr| is_forbidden_ssrf_ip(addr.ip())) {
+        return Err(AppError::validation("Outbound hostname has no valid public addresses"));
+    }
+    Ok((host, addrs))
+}
+
 /// Resolves a BARE hostname (no URL — e.g. an SMTP host) and rejects it when
 /// any resolved IP is forbidden (R-L7). Same resolve-then-check posture as
 /// [`ensure_safe_outbound_url`], for call sites that have a host + port

@@ -5335,3 +5335,41 @@ async fn ticket_image_upload_disabled_by_setting() {
     assert_eq!(st, StatusCode::FORBIDDEN);
     let _ = std::fs::remove_dir_all(&env.uploads_dir);
 }
+
+#[tokio::test]
+async fn telegram_get_bot_info_rejects_internal_target_before_request() {
+    let env = setup_env().await;
+    let auth = bearer_for(&env.jwt, 2, "buyer@example.com", Some(501));
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    {
+        let mut db = env.harness.db.lock().await;
+        db.settings_db.insert(
+            "telegram_bot_token".to_string(),
+            Some("123456:TEST".to_string()),
+        );
+        db.settings_db.insert(
+            "telegram_api_base".to_string(),
+            Some(format!("http://{addr}")),
+        );
+        db.settings_db.insert(
+            "telegram_api_base_allow_private".to_string(),
+            Some("false".to_string()),
+        );
+        db.settings_cache = None;
+    }
+    let (status, _) = send_json(
+        &env.app,
+        "GET",
+        "/api/v1/user/telegram/getBotInfo",
+        Some(&auth),
+        None,
+    ).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept())
+            .await
+            .is_err(),
+        "the request must not reach the internal endpoint"
+    );
+}

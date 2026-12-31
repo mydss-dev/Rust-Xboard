@@ -448,6 +448,9 @@ pub(crate) fn validate_saved_config(method: &str, config: &Value) -> AppResult<(
             .ok_or_else(|| AppError::validation(format!("{method} 缺少必填参数 {key}")))?;
         if matches!(*key, "url" | "btcpay_url") {
             let url = crate::security::validate_public_http_url(value, true)?;
+            if *key == "url" && (url.query().is_some() || url.fragment().is_some()) {
+                return Err(AppError::validation("EPay gateway URL cannot contain a query or fragment"));
+            }
             if *key == "btcpay_url"
                 && (!value.ends_with('/') || url.query().is_some() || url.fragment().is_some())
             {
@@ -464,6 +467,11 @@ pub(crate) fn validate_saved_config(method: &str, config: &Value) -> AppResult<(
 fn xb_payment_config_contract() {
     let mut cfg = json!({"url":"https://pay.example.org","pid":"11","key":"test"});
     assert!(validate_saved_config("EPay", &cfg).is_ok());
+    cfg["url"] = json!("https://pay.example.org/gateway?foo=bar");
+    assert!(validate_saved_config("EPay", &cfg).is_err());
+    cfg["url"] = json!("https://pay.example.org/gateway#fragment");
+    assert!(validate_saved_config("EPay", &cfg).is_err());
+    cfg["url"] = json!("https://pay.example.org");
     cfg["key"] = json!("  ");
     assert!(validate_saved_config("EPay", &cfg).is_err());
     let mut cfg = json!({"btcpay_url":"https://btc.example.org/","btcpay_storeId":"a","btcpay_api_key":"b","btcpay_webhook_key":"c"});
