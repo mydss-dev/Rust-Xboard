@@ -5365,7 +5365,7 @@ async fn telegram_get_bot_info_rejects_internal_target_before_request() {
         Some(&auth),
         None,
     ).await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(
         tokio::time::timeout(std::time::Duration::from_millis(100), listener.accept())
             .await
